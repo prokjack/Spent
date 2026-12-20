@@ -100,7 +100,7 @@ export function setRequiresManualTwoFactor(
 /**
  * Merge a single field into the encrypted credentials JSON without requiring
  * the caller to rewrite the whole blob. Used to persist OneZero's
- * long-term OTP token alongside email/password/phoneNumber.
+ * reusable sign-in identity alongside email/password/phoneNumber.
  */
 export function updateCredentialField(
   workspaceId: number,
@@ -162,7 +162,7 @@ export function listBankCredentials(workspaceId: number): BankCredentialMeta[] {
     let hasToken = false;
     try {
       const creds = getBankCredentials(workspaceId, r.provider);
-      hasToken = Boolean(creds && creds.otpLongTermToken);
+      hasToken = Boolean(creds && creds.idToken);
     } catch {
       hasToken = false;
     }

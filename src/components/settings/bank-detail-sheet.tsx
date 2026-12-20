@@ -21,6 +21,7 @@ import {
   saveBankCredentials,
   testBankConnection,
   updateIntegrationSettings,
+  type BankConnectionTestResult,
 } from "@/lib/api";
 import { TwoFactorSection } from "@/components/setup/two-factor-section";
 import { Trash2, AlertTriangle, Loader2 } from "lucide-react";
@@ -148,10 +149,7 @@ function CredentialsForm({
   const [requiresManualTwoFactor, setRequiresManualTwoFactor] = useState(false);
   const [hasTwoFactorToken, setHasTwoFactorToken] = useState(false);
   const [resetPending, setResetPending] = useState(false);
-  const [result, setResult] = useState<{
-    success: boolean;
-    message: string;
-  } | null>(null);
+  const [result, setResult] = useState<BankConnectionTestResult | null>(null);
 
   useEffect(() => {
     if (!isEdit) return;
@@ -189,7 +187,7 @@ function CredentialsForm({
       const res = await testBankConnection(info.id);
       setResult(res);
     } catch {
-      setResult({ success: false, message: "Connection test failed." });
+      setResult({ status: "failed", message: "Connection test failed." });
     } finally {
       setTesting(false);
     }
@@ -206,7 +204,7 @@ function CredentialsForm({
       toast.success(`${info.name} credentials saved`);
       onSaved();
     } catch {
-      setResult({ success: false, message: "Failed to save credentials." });
+      setResult({ status: "failed", message: "Failed to save credentials." });
     } finally {
       setSaving(false);
     }
@@ -293,9 +291,11 @@ function CredentialsForm({
       {result && (
         <div
           className={`rounded-md p-3 text-sm ${
-            result.success
+            result.status === "verified"
               ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-              : "bg-destructive/10 text-destructive"
+              : result.status === "pending"
+                ? "bg-muted text-muted-foreground"
+                : "bg-destructive/10 text-destructive"
           }`}
         >
           {result.message}

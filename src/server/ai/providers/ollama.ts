@@ -28,6 +28,8 @@ export class OllamaProvider implements AIProvider {
     categories: CategoryForCategorization[],
     options?: { allowProposals?: boolean; pastCorrections?: PastCorrection[] }
   ): Promise<CategoryMapping[]> {
+    if (transactions.length === 0) return [];
+    const categoryNames = categories.map((c) => c.name);
     const allowProposals = options?.allowProposals ?? false;
     const pastCorrections = options?.pastCorrections ?? [];
     const prompt = buildCategorizationPrompt(
@@ -47,7 +49,29 @@ export class OllamaProvider implements AIProvider {
           { role: "user", content: prompt },
         ],
         stream: false,
-        format: "json",
+        think: false,
+        format: {
+          type: "array",
+          minItems: transactions.length,
+          maxItems: transactions.length,
+          items: {
+            type: "object",
+            properties: {
+              index: {
+                type: "integer",
+                minimum: 0,
+                maximum: transactions.length - 1,
+              },
+              categoryName: allowProposals
+                ? { type: "string" }
+                : { type: "string", enum: categoryNames },
+              confidence: { type: "integer", minimum: 1, maximum: 7 },
+              isNew: { type: "boolean" },
+            },
+            required: ["index", "categoryName", "confidence"],
+            additionalProperties: false,
+          },
+        },
       }),
     });
 
@@ -60,7 +84,7 @@ export class OllamaProvider implements AIProvider {
     };
     const text = data.message?.content ?? "";
 
-    return parseResponse(text, categories.map((c) => c.name), allowProposals);
+    return parseResponse(text, categoryNames, allowProposals);
   }
 }
 

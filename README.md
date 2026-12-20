@@ -182,15 +182,25 @@ Don't see your bank? Adding a scraper is a small wrapper around `israeli-bank-sc
 | Network | `api.anthropic.com` | `localhost:11434` | Offline |
 | Setup | API key | Install Ollama + pull a model | Nothing |
 
-Default model when Claude is selected: `claude-haiku-4-5` (cheap, fast, accurate for categorization). For Ollama, `llama3.2:3b` is the recommended default.
+Default model when Claude is selected: `claude-haiku-4-5` (cheap, fast, accurate for categorization). For Ollama, `llama3.2:3b` remains the lightweight setup default. On a 32 GB GPU, the installed `qwen3.8:27b-mtp-q4_K_M` model is recommended for Hebrew categorization and following saved corrections. Select it in **Settings → AI provider**.
 
 You can change providers any time from **Settings → AI provider**. Existing categorizations are kept.
 
+Ollama categorization disables thinking and uses a JSON array schema to return one mapping per transaction with confidence from 1 to 7. Category proposals remain available in preview mode. Changing models does not recategorize existing transactions.
+
 ## Requirements
 
-- **Node.js 22+**
+- **Node.js 22.22.2+** (required by `israeli-bank-scrapers` 6.12.2)
 - **macOS 13+**, **Ubuntu 22+** (with systemd), or **Windows 11**
 - A bank account with **2FA disabled** (most Israeli banks require this for automation — OneZero is the exception)
+
+### One Zero authentication
+
+One Zero uses SMS verification on first sync. **Test connection** saves credentials and reports **Authentication pending** without sending SMS. Run **Sync & Categorize** and enter the code in Spent. A successful session saves an encrypted sign-in identity for later syncs; changing email or phone, resetting 2FA, or a JSON HTTP 401 session rejection requires fresh SMS. Transport failures preserve the saved identity and do not trigger SMS recovery.
+
+`npm install` and production `npm ci --omit=dev` apply `patches/israeli-bank-scrapers+6.12.2.patch` through pinned `patch-package`. This scoped mTLS and identity-login patch is based on [upstream PR #1177](https://github.com/eshaham/israeli-bank-scrapers/pull/1177), commit `bf03db56fe49c4065fa526b04f14baabc1ad9085`. It uses the upstream public application certificate, valid through August 5, 2027, with normal server-certificate verification. Other providers keep their existing transport. Do not skip install scripts; review certificate acceptance and expiry before upgrading this dependency.
+
+Run network-free regression scenarios with `node --test tests/one-zero-sync.test.cjs`. They use synthetic bank responses and in-memory credentials, never the real database.
 
 ## Install
 
@@ -242,6 +252,10 @@ In the browser:
 | Just use the app (no coding) | Open `http://spent.local:41234` |
 | Code and see changes instantly | `npm run dev` → `http://127.0.0.1:3000` |
 | Update the always-on app after editing | `npm run service:reload` |
+
+On Home, **Sync & Categorize** syncs all connected banks. Use its adjacent arrow to choose one bank instead; the same progress dialog handles SMS verification for the selected bank.
+
+In VS Code, select **Spent: Development** in Run and Debug and press **F5**. The launch configuration starts the local development server and opens `http://127.0.0.1:3000` once it is ready. Stop debugging to stop the server.
 
 Rare cases:
 

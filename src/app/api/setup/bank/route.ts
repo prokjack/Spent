@@ -47,11 +47,16 @@ export async function POST(request: Request) {
     }
   }
 
-  // Preserve any previously stored long-term OTP token across credential
-  // updates. Users edit email/password/phone independently of the token, and
-  // the form never sends it back.
-  if (existing?.otpLongTermToken && !merged.otpLongTermToken) {
-    merged.otpLongTermToken = existing.otpLongTermToken;
+  // Only the server can supply a saved sign-in identity, and it must belong
+  // to the same account. Password-only updates retain it for session login.
+  delete merged.idToken;
+  delete merged.otpLongTermToken;
+  if (
+    existing?.idToken &&
+    merged.email === existing.email &&
+    merged.phoneNumber === existing.phoneNumber
+  ) {
+    merged.idToken = existing.idToken;
   }
 
   saveBankCredentials(workspaceId, body.provider, merged, {

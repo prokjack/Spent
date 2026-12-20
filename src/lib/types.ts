@@ -244,7 +244,7 @@ export interface Integration {
   transactionCount: number;
   /** True when the user has flagged this bank as needing manual 2FA (showBrowser fallback). */
   requiresManualTwoFactor: boolean;
-  /** True when a long-term OTP token is already stored (programmatic 2FA banks only). */
+  /** True when a reusable sign-in identity is stored (programmatic 2FA banks only). */
   hasTwoFactorToken: boolean;
 }
 
@@ -327,10 +327,16 @@ export interface OllamaModelInfo {
 
 export const RECOMMENDED_OLLAMA_MODELS: OllamaModelInfo[] = [
   {
+    name: "qwen3.8:27b-mtp-q4_K_M",
+    sizeGb: 17.7,
+    description:
+      "Recommended for a 32 GB GPU. Stronger Hebrew categorization and use of saved corrections.",
+    recommended: true,
+  },
+  {
     name: "llama3.2:3b",
     sizeGb: 2.0,
-    description: "Recommended. Fast and accurate enough for categorizing.",
-    recommended: true,
+    description: "Lightweight default for machines with less GPU memory.",
   },
   {
     name: "llama3.2:1b",
@@ -672,13 +678,14 @@ export const BANK_PROVIDERS: BankProviderInfo[] = [
         label: "Email",
         type: "email",
         placeholder: "you@example.com",
-        hint: "The email you use to sign in to One Zero.",
+        hint: "The email registered on the One Zero account. The mobile app may not offer an email login screen.",
       },
       {
         key: "password",
         label: "Password",
         type: "password",
         placeholder: "Your One Zero password",
+        hint: "The account password sent with that email after SMS verification. This is not the app PIN used for biometrics.",
       },
       {
         key: "phoneNumber",

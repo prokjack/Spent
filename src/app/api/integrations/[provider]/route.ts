@@ -27,15 +27,15 @@ export async function GET(
     });
   }
 
-  // Strip the long-term OTP token from the response - the form has no use
-  // for it and surfacing it would be a small information leak in the
-  // network panel. The hasTwoFactorToken boolean is enough for the UI.
-  const { otpLongTermToken, ...userFacing } = credentials;
+  // Authentication tokens are server-owned. Expose only their presence.
+  const userFacing = { ...credentials };
+  delete userFacing.idToken;
+  delete userFacing.otpLongTermToken;
 
   return NextResponse.json({
     credentials: userFacing,
     requiresManualTwoFactor: getRequiresManualTwoFactor(workspaceId, provider),
-    hasTwoFactorToken: Boolean(otpLongTermToken),
+    hasTwoFactorToken: Boolean(credentials.idToken),
   });
 }
 
@@ -67,6 +67,7 @@ export async function PATCH(
     );
   }
   if (body.resetTwoFactorToken === true) {
+    updateCredentialField(workspaceId, provider, "idToken", null);
     updateCredentialField(workspaceId, provider, "otpLongTermToken", null);
   }
 

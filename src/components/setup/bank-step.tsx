@@ -458,7 +458,7 @@ function CredentialForm({
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<
-    "idle" | "testing-ok" | "testing-fail" | "saved"
+    "idle" | "testing-ok" | "testing-pending" | "testing-fail" | "saved"
   >("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -496,10 +496,10 @@ function CredentialForm({
         requiresManualTwoFactor,
       });
       const res = await testBankConnection(info.id);
-      if (res.success) {
+      if (res.status === "verified") {
         setStatus("testing-ok");
       } else {
-        setStatus("testing-fail");
+        setStatus(res.status === "pending" ? "testing-pending" : "testing-fail");
         setErrorMsg(res.message);
       }
     } catch {
@@ -632,6 +632,16 @@ function CredentialForm({
                 className="rounded-md bg-primary/10 px-3 py-2 text-xs font-medium text-primary"
               >
                 ✓ Connection works. Click save to finish.
+              </motion.div>
+            )}
+            {status === "testing-pending" && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground"
+              >
+                {errorMsg}
               </motion.div>
             )}
             {status === "testing-fail" && (

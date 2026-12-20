@@ -40,9 +40,10 @@ export function TwoFactorSection({
 
       {supportsProgrammatic ? (
         <p className="text-xs text-muted-foreground">
-          {info.name} sends a one-time SMS code on first sync. Spent will save a
-          long-term token so future syncs don&apos;t need a fresh code.
-          {hasTwoFactorToken && " You already have a saved token."}
+          {info.name} sends a one-time SMS code on first sync. Spent saves a
+          sign-in identity for later syncs. SMS verification may be required
+          again if the bank rejects it.
+          {hasTwoFactorToken && " You already have a saved sign-in identity."}
         </p>
       ) : (
         <p className="text-xs text-muted-foreground">
@@ -68,14 +69,14 @@ export function TwoFactorSection({
       </div>
       {supportsProgrammatic ? (
         <p className="text-[11px] text-muted-foreground">
-          Not needed for {info.name} — 2FA is handled programmatically.
+          Not needed for {info.name}: 2FA is handled programmatically.
         </p>
       ) : null}
 
       {showResetButton && supportsProgrammatic && hasTwoFactorToken ? (
         <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
           <div>
-            <div className="text-sm font-medium">Saved 2FA token</div>
+            <div className="text-sm font-medium">Saved sign-in identity</div>
             <div className="text-[11px] text-muted-foreground">
               Removing it forces a fresh SMS code on the next sync.
             </div>

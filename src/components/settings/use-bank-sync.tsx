@@ -29,8 +29,8 @@ export function useBankSync() {
         } else if (event.type === "provider-2fa-needed") {
           // The settings page doesn't mount the SyncProgressDialog with an OTP
           // input. Cancel this sync and direct the user to the dashboard sync
-          // where the OTP input is wired up. Once the long-term token is
-          // saved, future syncs from this page will work without 2FA.
+          // where the OTP input is wired up. Once a sign-in identity is
+          // saved, future syncs can reuse it unless the bank rejects it.
           cancel();
           setState((prev) => ({
             ...prev,
@@ -38,7 +38,7 @@ export function useBankSync() {
           }));
           toast.warning(`${provider} needs a 2FA code`, {
             description:
-              "Use the global Sync button on the dashboard to enter the one-time code. Spent will remember the token for future syncs.",
+              "Use Sync & Categorize on the dashboard to enter the one-time code. Spent saves a sign-in identity for later syncs; SMS may be required again.",
             duration: 12000,
             closeButton: true,
           });

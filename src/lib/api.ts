@@ -100,12 +100,14 @@ export function submitSyncOtp(syncRunId: number, code: string) {
   });
 }
 
-export function testBankConnection(provider: string) {
-  return fetchJSON<{
-    success: boolean;
-    message: string;
-    accountsFound?: number;
-  }>("/api/setup/bank/test", {
+export interface BankConnectionTestResult {
+  status: "verified" | "pending" | "failed";
+  message: string;
+  accountsFound?: number;
+}
+
+export function testBankConnection(provider: string): Promise<BankConnectionTestResult> {
+  return fetchJSON<BankConnectionTestResult>("/api/setup/bank/test", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ provider }),

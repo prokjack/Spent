@@ -1,10 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { startSync, submitSyncOtp } from "@/lib/api";
+import { listIntegrations, startSync, submitSyncOtp } from "@/lib/api";
+import { BANK_PROVIDERS } from "@/lib/types";
 import { toast } from "sonner";
-import { RefreshCw } from "lucide-react";
+import { ChevronDown, RefreshCw } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   SyncProgressDialog,
   type ProviderRow,
@@ -16,6 +25,10 @@ interface SyncButtonProps {
 }
 
 export function SyncButton({ onComplete, autoStart = false }: SyncButtonProps) {
+  const { data: integrations = [] } = useQuery({
+    queryKey: ["integrations"],
+    queryFn: listIntegrations,
+  });
   const [syncing, setSyncing] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [providers, setProviders] = useState<string[]>([]);
@@ -49,7 +62,7 @@ export function SyncButton({ onComplete, autoStart = false }: SyncButtonProps) {
     []
   );
 
-  const handleSync = () => {
+  const handleSync = (provider?: string) => {
     setSyncing(true);
     setProviders([]);
     setRows([]);
@@ -60,7 +73,7 @@ export function SyncButton({ onComplete, autoStart = false }: SyncButtonProps) {
     setDialogOpen(true);
     awaitingOtpRef.current = new Set();
 
-    const { cancel } = startSync(undefined, (event) => {
+    const { cancel } = startSync(provider, (event) => {
       if (event.type === "plan") {
         const list = (event.data.providers as string[]) ?? [];
         setProviders(list);
@@ -172,15 +185,45 @@ export function SyncButton({ onComplete, autoStart = false }: SyncButtonProps) {
 
   return (
     <>
-      <Button
-        size="sm"
-        onClick={handleSync}
-        disabled={syncing}
-        className="gap-1.5"
-      >
-        <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-        {syncing ? "Syncing…" : "Sync & Categorize"}
-      </Button>
+      <div className="inline-flex items-center">
+        <Button
+          size="sm"
+          onClick={() => handleSync()}
+          disabled={syncing}
+          className="gap-1.5 rounded-r-none"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+          {syncing ? "Syncing…" : "Sync & Categorize"}
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                size="sm"
+                disabled={syncing || integrations.length === 0}
+                aria-label="Choose bank to sync"
+                className="rounded-l-none border-l border-primary-foreground/20 px-2"
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuItem onClick={() => handleSync()}>
+              Sync all banks
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {integrations.map((integration) => (
+              <DropdownMenuItem
+                key={integration.provider}
+                onClick={() => handleSync(integration.provider)}
+              >
+                Sync {BANK_PROVIDERS.find((bank) => bank.id === integration.provider)?.name ?? integration.provider}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
 
       <SyncProgressDialog
         open={dialogOpen}
