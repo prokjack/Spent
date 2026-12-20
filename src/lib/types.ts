@@ -288,6 +288,8 @@ export interface AppSettings {
   ollamaModel: string;
   openaiUrl: string;
   openaiModel: string;
+  /** Read-only: whether an API key for the local server is stored. The key itself never leaves the server. */
+  openaiHasKey: boolean;
   showBrowser: boolean;
   paydayDay: number;
   monthlyTarget: number | null;

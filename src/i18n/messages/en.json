@@ -395,13 +395,18 @@
       "localServerCardTitle": "Local model server",
       "localServerCardDescription": "Spent sends batches to your server's /chat/completions endpoint. Nothing leaves your machine.",
       "localServerUrlLabel": "Server URL",
-      "localServerUrlHint": "Strata listens on http://localhost:8080/v1, LM Studio on http://localhost:1234/v1.",
+      "localServerUrlHint": "Strata defaults to http://localhost:8080/v1 (check the port in Strata's settings), LM Studio to http://localhost:1234/v1.",
       "refreshModels": "Refresh",
       "pickModelPlaceholder": "Pick a model",
       "localServerReady": "<b>{model}</b> is loaded and ready.",
       "localServerNoModels": "The server is running but lists no models. Load one, then refresh.",
       "localServerModelMissing": "This model isn't listed by the server right now. Pick one from the list or load it first.",
-      "localServerUnreachable": "Couldn't reach a server at this URL. Start your model server, then refresh. You can still type the model id and save."
+      "localServerUnreachable": "Couldn't reach a server at this URL. Start your model server, then refresh. You can still type the model id and save.",
+      "localServerKeyLabel": "API key (optional)",
+      "localServerKeyPlaceholder": "Only if your server asks for one",
+      "localServerKeyHint": "Strata and vLLM can require a key; LM Studio and llama.cpp usually don't. Stored encrypted with AES-256-GCM.",
+      "localServerKeyStoredHint": "A key is saved. Leave blank to keep it, or type a new one to replace it.",
+      "localServerNeedsKey": "The server is running but rejected the request. Enter its API key above."
     },
     "categories": {
       "title": "Categories",

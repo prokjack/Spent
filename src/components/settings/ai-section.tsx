@@ -74,6 +74,7 @@ function AIForm({ settings }: { settings: AppSettings }) {
   const [ollamaModel, setOllamaModel] = useState(settings.ollamaModel);
   const [openaiUrl, setOpenaiUrl] = useState(settings.openaiUrl);
   const [openaiModel, setOpenaiModel] = useState(settings.openaiModel);
+  const [openaiApiKey, setOpenaiApiKey] = useState("");
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -84,11 +85,15 @@ function AIForm({ settings }: { settings: AppSettings }) {
         ollamaModel: provider === "ollama" ? ollamaModel : undefined,
         openaiUrl: provider === "openai" ? openaiUrl : undefined,
         openaiModel: provider === "openai" ? openaiModel : undefined,
+        // Blank keeps the stored key.
+        openaiApiKey:
+          provider === "openai" && openaiApiKey ? openaiApiKey : undefined,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["settings"] });
       toast.success(t("aiSettingsSaved"));
       setApiKey("");
+      setOpenaiApiKey("");
     },
   });
 
@@ -226,6 +231,9 @@ function AIForm({ settings }: { settings: AppSettings }) {
             setUrl={setOpenaiUrl}
             model={openaiModel}
             setModel={setOpenaiModel}
+            apiKey={openaiApiKey}
+            setApiKey={setOpenaiApiKey}
+            hasStoredKey={settings.openaiHasKey}
           />
         </SettingCard>
       )}

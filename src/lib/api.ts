@@ -140,6 +140,7 @@ export function saveAIConfig(config: {
   ollamaModel?: string;
   openaiUrl?: string;
   openaiModel?: string;
+  openaiApiKey?: string;
 }) {
   return fetchJSON<{ success: boolean }>("/api/setup/ai", {
     method: "POST",
@@ -619,10 +620,22 @@ export function listOllamaModels(url?: string) {
   );
 }
 
-export function listOpenAICompatibleModels(url?: string) {
-  const qs = url ? `?url=${encodeURIComponent(url)}` : "";
-  return fetchJSON<{ models: string[]; error?: string }>(
-    `/api/ai/openai/models${qs}`
+export function listOpenAICompatibleModels(url?: string, apiKey?: string) {
+  // Not fetchJSON: a 503 here still carries a useful body (needsKey).
+  return fetch(
+    `${BASE}/api/ai/openai/models`,
+    withWorkspaceHeader({
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, apiKey: apiKey || undefined }),
+    })
+  ).then(
+    (res) =>
+      res.json() as Promise<{
+        models: string[];
+        error?: string;
+        needsKey?: boolean;
+      }>
   );
 }
 

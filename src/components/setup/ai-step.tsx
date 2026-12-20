@@ -85,6 +85,7 @@ export function AIStep({ onComplete, onBack }: AIStepProps) {
   const [ollamaModel, setOllamaModel] = useState("llama3.2:3b");
   const [openaiUrl, setOpenaiUrl] = useState("http://localhost:8080/v1");
   const [openaiModel, setOpenaiModel] = useState("");
+  const [openaiApiKey, setOpenaiApiKey] = useState("");
   const [installedModels, setInstalledModels] = useState<string[]>([]);
   const [ollamaReachable, setOllamaReachable] = useState<boolean | null>(null);
   const [pullState, setPullState] = useState<PullState | null>(null);
@@ -166,6 +167,8 @@ export function AIStep({ onComplete, onBack }: AIStepProps) {
         ollamaModel: choice === "ollama" ? ollamaModel : undefined,
         openaiUrl: choice === "openai" ? openaiUrl : undefined,
         openaiModel: choice === "openai" ? openaiModel : undefined,
+        openaiApiKey:
+          choice === "openai" && openaiApiKey ? openaiApiKey : undefined,
       });
       onComplete();
     } finally {
@@ -239,6 +242,8 @@ export function AIStep({ onComplete, onBack }: AIStepProps) {
                           setUrl={setOpenaiUrl}
                           model={openaiModel}
                           setModel={setOpenaiModel}
+                          apiKey={openaiApiKey}
+                          setApiKey={setOpenaiApiKey}
                         />
                       </div>
                     )}

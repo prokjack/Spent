@@ -395,13 +395,18 @@
       "localServerCardTitle": "שרת מודל מקומי",
       "localServerCardDescription": "Spent שולח קבוצות עסקאות לנקודת הקצה /chat/completions של השרת שלך. שום דבר לא יוצא מהמחשב.",
       "localServerUrlLabel": "כתובת השרת",
-      "localServerUrlHint": "Strata מאזין בכתובת http://localhost:8080/v1, ו־LM Studio בכתובת http://localhost:1234/v1.",
+      "localServerUrlHint": "ברירת המחדל של Strata היא http://localhost:8080/v1 (כדאי לבדוק את הפורט בהגדרות של Strata), ושל LM Studio היא http://localhost:1234/v1.",
       "refreshModels": "רענון",
       "pickModelPlaceholder": "בחירת מודל",
       "localServerReady": "<b>{model}</b> טעון ומוכן.",
       "localServerNoModels": "השרת פועל אבל לא מציג מודלים. יש לטעון מודל ואז לרענן.",
       "localServerModelMissing": "השרת לא מציג את המודל הזה כרגע. יש לבחור מהרשימה או לטעון אותו קודם.",
-      "localServerUnreachable": "לא הצלחנו להתחבר לשרת בכתובת הזו. יש להפעיל את שרת המודל ולרענן. אפשר גם להקליד את מזהה המודל ולשמור."
+      "localServerUnreachable": "לא הצלחנו להתחבר לשרת בכתובת הזו. יש להפעיל את שרת המודל ולרענן. אפשר גם להקליד את מזהה המודל ולשמור.",
+      "localServerKeyLabel": "מפתח API (לא חובה)",
+      "localServerKeyPlaceholder": "רק אם השרת דורש מפתח",
+      "localServerKeyHint": "Strata ו־vLLM עשויים לדרוש מפתח; LM Studio ו־llama.cpp בדרך כלל לא. נשמר מוצפן ב־AES-256-GCM.",
+      "localServerKeyStoredHint": "מפתח כבר שמור. אפשר להשאיר ריק כדי לשמור עליו, או להקליד מפתח חדש להחלפה.",
+      "localServerNeedsKey": "השרת פועל אבל דחה את הבקשה. יש להזין את מפתח ה־API שלו למעלה."
     },
     "categories": {
       "title": "קטגוריות",
