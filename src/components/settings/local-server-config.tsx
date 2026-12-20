@@ -21,6 +21,10 @@ interface LocalServerConfigProps {
   setUrl: (v: string) => void;
   model: string;
   setModel: (v: string) => void;
+  apiKey: string;
+  setApiKey: (v: string) => void;
+  /** A key is already stored on the server; blank input keeps it. */
+  hasStoredKey?: boolean;
 }
 
 /** Debounces the URL so typing doesn't fire a request per keystroke. */
@@ -38,18 +42,23 @@ export function LocalServerConfig({
   setUrl,
   model,
   setModel,
+  apiKey,
+  setApiKey,
+  hasStoredKey = false,
 }: LocalServerConfigProps) {
   const t = useTranslations("settings.ai");
   const debouncedUrl = useDebounced(url, 400);
+  const debouncedKey = useDebounced(apiKey, 400);
   const { data, isFetching, isError, refetch } = useQuery({
-    queryKey: ["openai-compatible-models", debouncedUrl],
-    queryFn: () => listOpenAICompatibleModels(debouncedUrl),
+    queryKey: ["openai-compatible-models", debouncedUrl, debouncedKey],
+    queryFn: () => listOpenAICompatibleModels(debouncedUrl, debouncedKey),
     retry: false,
     staleTime: 10_000,
   });
 
   const models = data?.models ?? [];
-  const reachable = !isError && data !== undefined;
+  const needsKey = data?.needsKey === true;
+  const reachable = !isError && data !== undefined && !data.error;
 
   // Pick the only served model automatically; Strata serves exactly one.
   const firstModel = data?.models?.[0];
@@ -69,6 +78,22 @@ export function LocalServerConfig({
           className="font-mono"
         />
         <p className="text-xs text-muted-foreground">{t("localServerUrlHint")}</p>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="openai-key">{t("localServerKeyLabel")}</Label>
+        <Input
+          id="openai-key"
+          type="password"
+          autoComplete="off"
+          value={apiKey}
+          onChange={(e) => setApiKey(e.target.value)}
+          placeholder={hasStoredKey ? "••••••••" : t("localServerKeyPlaceholder")}
+          className="font-mono"
+        />
+        <p className="text-xs text-muted-foreground">
+          {hasStoredKey ? t("localServerKeyStoredHint") : t("localServerKeyHint")}
+        </p>
       </div>
 
       <div className="space-y-2">
@@ -127,7 +152,7 @@ export function LocalServerConfig({
         </div>
       ) : !isFetching ? (
         <div className="rounded-md border border-dashed bg-muted/20 px-3 py-2 text-xs text-destructive">
-          {t("localServerUnreachable")}
+          {needsKey ? t("localServerNeedsKey") : t("localServerUnreachable")}
         </div>
       ) : null}
     </div>

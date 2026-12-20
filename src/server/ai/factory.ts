@@ -4,7 +4,10 @@ import type { AIProvider } from "./types";
 import { ClaudeProvider } from "./providers/claude";
 import { OllamaProvider } from "./providers/ollama";
 import { OpenAICompatibleProvider } from "./providers/openai-compatible";
-import { DEFAULT_OPENAI_COMPATIBLE_URL } from "./openai-compatible";
+import {
+  DEFAULT_OPENAI_COMPATIBLE_URL,
+  getStoredOpenAICompatibleKey,
+} from "./openai-compatible";
 import { getSetting } from "../db/queries/settings";
 import { decrypt } from "../lib/encryption";
 
@@ -37,7 +40,11 @@ export function createAIProvider(): AIProvider | null {
     const url = getSetting("ai_openai_url") ?? DEFAULT_OPENAI_COMPATIBLE_URL;
     const model = getSetting("ai_openai_model");
     if (!model) return null;
-    return new OpenAICompatibleProvider(url, model);
+    return new OpenAICompatibleProvider(
+      url,
+      model,
+      getStoredOpenAICompatibleKey()
+    );
   }
 
   return null;

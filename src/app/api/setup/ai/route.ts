@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { setSetting } from "@/server/db/queries/settings";
 import { encrypt } from "@/server/lib/encryption";
 import type { AIProviderId } from "@/lib/types";
+import {
+  clearOpenAICompatibleKey,
+  storeOpenAICompatibleKey,
+} from "@/server/ai/openai-compatible";
 
 export async function POST(request: Request) {
   const body = (await request.json()) as {
@@ -11,6 +15,8 @@ export async function POST(request: Request) {
     ollamaModel?: string;
     openaiUrl?: string;
     openaiModel?: string;
+    /** Omitted keeps the stored key; an empty string clears it. */
+    openaiApiKey?: string;
   };
 
   setSetting("ai_provider", body.provider);
@@ -30,6 +36,11 @@ export async function POST(request: Request) {
   if (body.provider === "openai") {
     if (body.openaiUrl) setSetting("ai_openai_url", body.openaiUrl.trim());
     if (body.openaiModel) setSetting("ai_openai_model", body.openaiModel.trim());
+    if (body.openaiApiKey !== undefined) {
+      const key = body.openaiApiKey.trim();
+      if (key) storeOpenAICompatibleKey(key);
+      else clearOpenAICompatibleKey();
+    }
   }
 
   return NextResponse.json({ success: true });
