@@ -8,6 +8,8 @@ Context for future Claude Code sessions working on this codebase.
 
 Spent is a local-only personal finance tracker for Israeli financial institutions. It is an **open-source project** intended for users to self-host. The user is based in Israel, building this for personal use first and then publishing.
 
+This repository is [prokjack/Spent](https://github.com/prokjack/Spent), a fork of [Shaya16/Spent](https://github.com/Shaya16/Spent). The docs site deploys to https://prokjack.github.io/Spent/. Link to the fork, not upstream, in docs and UI.
+
 Key priorities (in order):
 1. **Beautiful, comfortable UI** - this is a top concern. Don't ship anything that looks rough.
 2. **Open-source friendly** - users should be able to clone, run, and customize without code edits.
@@ -100,12 +102,13 @@ To reset state: delete `data/spent.db*` and `data/.encryption-key`.
 
 ## Out of scope (for now)
 
-- Budgets and budget alerts
+- Budget alerts (per-category budgets with pacing already exist)
 - Transaction exports (CSV, OFX)
 - Multi-user / auth
 - Mobile app (Phase 2)
-- Hebrew UI (English only for Phase 1)
-- Custom categories (only predefined seeded ones for now)
+- Custom categories in the UI (only predefined seeded ones for now)
+
+Already shipped, despite older notes saying otherwise: Hebrew UI with full RTL via `next-intl` (messages in `src/i18n/messages/`).
 
 ## Original spec
 
