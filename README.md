@@ -10,9 +10,9 @@
 **Local-only personal finance for Israeli bank accounts.**
 Encrypted. AI-categorized. Yours.
 
-[![Website](https://img.shields.io/badge/%F0%9F%8C%90%20Website-1F4D33?style=for-the-badge&labelColor=1F4D33)](https://shaya16.github.io/Spent/)
-[![Docs](https://img.shields.io/badge/%F0%9F%93%96%20Docs-1F4D33?style=for-the-badge&labelColor=1F4D33)](https://shaya16.github.io/Spent/getting-started)
-[![Install](https://img.shields.io/badge/%E2%AC%87%20Install-28C75B?style=for-the-badge&labelColor=28C75B)](https://shaya16.github.io/Spent/install/mac)
+[![Website](https://img.shields.io/badge/%F0%9F%8C%90%20Website-1F4D33?style=for-the-badge&labelColor=1F4D33)](https://prokjack.github.io/Spent/)
+[![Docs](https://img.shields.io/badge/%F0%9F%93%96%20Docs-1F4D33?style=for-the-badge&labelColor=1F4D33)](https://prokjack.github.io/Spent/getting-started)
+[![Install](https://img.shields.io/badge/%E2%AC%87%20Install-28C75B?style=for-the-badge&labelColor=28C75B)](https://prokjack.github.io/Spent/install/mac)
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs&logoColor=white&style=flat-square)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white&style=flat-square)](https://react.dev/)
@@ -22,6 +22,9 @@ Encrypted. AI-categorized. Yours.
 [![Status: Beta](https://img.shields.io/badge/Status-Beta-blueviolet?style=flat-square)](#features)
 
 </div>
+
+> [!NOTE]
+> This is [prokjack/Spent](https://github.com/prokjack/Spent), a fork of [Shaya16/Spent](https://github.com/Shaya16/Spent) by Shay Avivi. The fork pins a newer `israeli-bank-scrapers` (6.12.2, patched) and reworks OneZero sign-in to reuse a long-lived token with SMS fallback.
 
 > [!WARNING]
 > Personal, local-only tool. Scraping financial institutions may violate their Terms of Service. Use only for your own accounts on your own machine. **Do not deploy as a hosted service.**
@@ -209,10 +212,10 @@ You can change providers any time from **Settings → AI provider**. Existing ca
 
 ## Install
 
-> Prefer a screenshot-by-screenshot walkthrough? The [step-by-step install guides](https://shaya16.github.io/Spent/getting-started/) on the docs site cover macOS and Windows separately, with build-tool setup and tray-app gotchas spelled out.
+> Prefer a screenshot-by-screenshot walkthrough? The [step-by-step install guides](https://prokjack.github.io/Spent/getting-started/) on the docs site cover macOS and Windows separately, with build-tool setup and tray-app gotchas spelled out.
 
 ```bash
-git clone https://github.com/Shaya16/Spent.git
+git clone https://github.com/prokjack/Spent.git
 cd spent
 npm install
 npm run setup
@@ -338,7 +341,7 @@ spent/
 
 ## Troubleshooting
 
-> The [Troubleshooting docs](https://shaya16.github.io/Spent/troubleshooting/) cover Defender, Gatekeeper, Cloudflare bot challenges, and bank-specific quirks in more depth.
+> The [Troubleshooting docs](https://prokjack.github.io/Spent/troubleshooting/) cover Defender, Gatekeeper, Cloudflare bot challenges, and bank-specific quirks in more depth.
 
 - **Port 41234 in use** → `lsof -nP -iTCP:41234 -sTCP:LISTEN` (Unix) or `netstat -ano | findstr :41234` (Windows). Kill the offender and re-run install.
 - **Gatekeeper blocks `Spent.app`** → right-click → Open → Open. One-time.
