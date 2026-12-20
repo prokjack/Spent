@@ -24,7 +24,7 @@ Encrypted. AI-categorized. Yours.
 </div>
 
 > [!NOTE]
-> This is [prokjack/Spent](https://github.com/prokjack/Spent), a fork of [Shaya16/Spent](https://github.com/Shaya16/Spent) by Shay Avivi. The fork pins a newer `israeli-bank-scrapers` (6.12.2, patched) and reworks OneZero sign-in to reuse a long-lived token with SMS fallback.
+> This is [prokjack/Spent](https://github.com/prokjack/Spent), a fork of [Shaya16/Spent](https://github.com/Shaya16/Spent) by Shay Avivi. Credit for the original app goes to upstream.
 
 > [!WARNING]
 > Personal, local-only tool. Scraping financial institutions may violate their Terms of Service. Use only for your own accounts on your own machine. **Do not deploy as a hosted service.**
