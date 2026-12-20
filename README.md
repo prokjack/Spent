@@ -200,7 +200,7 @@ You can change providers any time from **Settings → AI provider**. Existing ca
 
 ## Requirements
 
-- **Node.js 22+**
+- **Node.js 22.22.2+**
 - **macOS 13+**, **Ubuntu 22+** (with systemd), or **Windows 11**
 - **Build tools for the menubar** (only if you want the tray; `npm run setup` will offer to install these for you if they're missing):
   - macOS: Xcode Command Line Tools (`xcode-select --install`)

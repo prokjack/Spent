@@ -33,7 +33,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "^12.38.0",
-    "israeli-bank-scrapers": "6.7.4",
+    "israeli-bank-scrapers": "6.13.3",
     "lucide-react": "^1.14.0",
     "next": "16.2.6",
     "next-intl": "^4.12.0",
