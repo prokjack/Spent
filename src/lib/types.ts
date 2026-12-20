@@ -278,11 +278,16 @@ export interface SetupStatus {
   hasAIProvider: boolean;
 }
 
+/** "openai" is any local server with an OpenAI-style API (Strata, LM Studio, llama.cpp, vLLM). */
+export type AIProviderId = "claude" | "ollama" | "openai" | "none";
+
 export interface AppSettings {
   monthsToSync: number;
-  aiProvider: "claude" | "ollama" | "none";
+  aiProvider: AIProviderId;
   ollamaUrl: string;
   ollamaModel: string;
+  openaiUrl: string;
+  openaiModel: string;
   showBrowser: boolean;
   paydayDay: number;
   monthlyTarget: number | null;

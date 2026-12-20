@@ -7,6 +7,7 @@ import { getAllCategories } from "@/server/db/queries/categories";
 import { getRecentCorrections } from "@/server/db/queries/category-corrections";
 import { createAIProvider } from "@/server/ai/factory";
 import { ensureOllamaRunning } from "@/server/ai/ollama-manager";
+import { listOpenAICompatibleModels } from "@/server/ai/openai-compatible";
 import { getAppSettings } from "@/server/db/queries/settings";
 import type { CategoryMapping } from "@/server/ai/types";
 import type { CategoryKind } from "@/lib/types";
@@ -38,6 +39,13 @@ export async function POST(request: Request) {
         { error: status.error ?? "Ollama isn't reachable." },
         { status: 503 }
       );
+    }
+  }
+
+  if (settings.aiProvider === "openai") {
+    const status = await listOpenAICompatibleModels(settings.openaiUrl);
+    if (!status.ok) {
+      return NextResponse.json({ error: status.error }, { status: 503 });
     }
   }
 

@@ -377,6 +377,8 @@
       "providerClaudeDesc": "מהיר ומדויק. API בתשלום. השתמשו במפתח API שלכם.",
       "providerOllamaTitle": "Ollama (מקומי)",
       "providerOllamaDesc": "חינמי, פרטי, רץ על המחשב שלכם. דורש הורדת מודל.",
+      "providerLocalServerTitle": "שרת מקומי (תואם OpenAI)",
+      "providerLocalServerDesc": "שימוש במודל שכבר רץ אצלך: Strata, LM Studio, llama.cpp או vLLM.",
       "providerNoneTitle": "ללא",
       "providerNoneDesc": "דילוג על הסיווג. שייכו קטגוריות ידנית.",
       "claudeKeyCardTitle": "מפתח Claude API",
@@ -389,7 +391,17 @@
       "modelLabel": "מודל",
       "recommendedTag": "מומלץ",
       "saveAiSettings": "שמירת הגדרות AI",
-      "aiSettingsSaved": "הגדרות AI נשמרו"
+      "aiSettingsSaved": "הגדרות AI נשמרו",
+      "localServerCardTitle": "שרת מודל מקומי",
+      "localServerCardDescription": "Spent שולח קבוצות עסקאות לנקודת הקצה /chat/completions של השרת שלך. שום דבר לא יוצא מהמחשב.",
+      "localServerUrlLabel": "כתובת השרת",
+      "localServerUrlHint": "Strata מאזין בכתובת http://localhost:8080/v1, ו־LM Studio בכתובת http://localhost:1234/v1.",
+      "refreshModels": "רענון",
+      "pickModelPlaceholder": "בחירת מודל",
+      "localServerReady": "<b>{model}</b> טעון ומוכן.",
+      "localServerNoModels": "השרת פועל אבל לא מציג מודלים. יש לטעון מודל ואז לרענן.",
+      "localServerModelMissing": "השרת לא מציג את המודל הזה כרגע. יש לבחור מהרשימה או לטעון אותו קודם.",
+      "localServerUnreachable": "לא הצלחנו להתחבר לשרת בכתובת הזו. יש להפעיל את שרת המודל ולרענן. אפשר גם להקליד את מזהה המודל ולשמור."
     },
     "categories": {
       "title": "קטגוריות",

@@ -377,6 +377,8 @@
       "providerClaudeDesc": "Fast and accurate. Paid API. Bring your own API key.",
       "providerOllamaTitle": "Ollama (Local)",
       "providerOllamaDesc": "Free, private, runs on your machine. Needs a model download.",
+      "providerLocalServerTitle": "Local server (OpenAI-compatible)",
+      "providerLocalServerDesc": "Use a model you already run: Strata, LM Studio, llama.cpp or vLLM.",
       "providerNoneTitle": "None",
       "providerNoneDesc": "Skip categorization. Assign categories manually.",
       "claudeKeyCardTitle": "Claude API key",
@@ -389,7 +391,17 @@
       "modelLabel": "Model",
       "recommendedTag": "recommended",
       "saveAiSettings": "Save AI settings",
-      "aiSettingsSaved": "AI settings saved"
+      "aiSettingsSaved": "AI settings saved",
+      "localServerCardTitle": "Local model server",
+      "localServerCardDescription": "Spent sends batches to your server's /chat/completions endpoint. Nothing leaves your machine.",
+      "localServerUrlLabel": "Server URL",
+      "localServerUrlHint": "Strata listens on http://localhost:8080/v1, LM Studio on http://localhost:1234/v1.",
+      "refreshModels": "Refresh",
+      "pickModelPlaceholder": "Pick a model",
+      "localServerReady": "<b>{model}</b> is loaded and ready.",
+      "localServerNoModels": "The server is running but lists no models. Load one, then refresh.",
+      "localServerModelMissing": "This model isn't listed by the server right now. Pick one from the list or load it first.",
+      "localServerUnreachable": "Couldn't reach a server at this URL. Start your model server, then refresh. You can still type the model id and save."
     },
     "categories": {
       "title": "Categories",

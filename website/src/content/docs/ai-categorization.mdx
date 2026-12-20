@@ -75,6 +75,18 @@ Spent talks to Ollama at `http://localhost:11434`, its default.
 Ollama needs about **6-12 GB of RAM** while running. Smaller models can struggle with Hebrew merchant names — `llama3.1:8b` and `qwen2.5:3b` are the most reliable.
 </Callout>
 
+## Local server (OpenAI-compatible)
+
+Already running a model with [Strata](https://stratallm.org/), LM Studio, llama.cpp or vLLM? Point Spent at it instead of Ollama. Anything that serves the OpenAI `/v1/chat/completions` and `/v1/models` routes works.
+
+**Setup:**
+
+1. Start your model server. Strata listens on `http://localhost:8080/v1`, LM Studio on `http://localhost:1234/v1`.
+2. In *Settings → AI provider* (or the setup wizard), choose **Local server** and enter the URL.
+3. Pick the model from the list Spent reads off the server, then save.
+
+Reasoning models such as Qwen may think out loud before answering; Spent drops the `<think>` block and reads only the JSON answer.
+
 ## Manual
 
 Skip AI entirely. Each transaction starts in *Uncategorized*. You assign categories by clicking the category badge in the dashboard.
