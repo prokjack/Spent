@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { listIntegrations, startSync, submitSyncOtp } from "@/lib/api";
-import { BANK_PROVIDERS } from "@/lib/types";
 import { toast } from "sonner";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import {
@@ -25,6 +25,7 @@ interface SyncButtonProps {
 }
 
 export function SyncButton({ onComplete, autoStart = false }: SyncButtonProps) {
+  const t = useTranslations("dashboard");
   const { data: integrations = [] } = useQuery({
     queryKey: ["integrations"],
     queryFn: listIntegrations,
@@ -62,7 +63,7 @@ export function SyncButton({ onComplete, autoStart = false }: SyncButtonProps) {
     []
   );
 
-  const handleSync = (provider?: string) => {
+  const handleSync = (credentialId?: number) => {
     setSyncing(true);
     setProviders([]);
     setRows([]);
@@ -73,7 +74,7 @@ export function SyncButton({ onComplete, autoStart = false }: SyncButtonProps) {
     setDialogOpen(true);
     awaitingOtpRef.current = new Set();
 
-    const { cancel } = startSync(provider, (event) => {
+    const { cancel } = startSync(credentialId, (event) => {
       if (event.type === "plan") {
         const list = (event.data.providers as string[]) ?? [];
         setProviders(list);
@@ -152,7 +153,7 @@ export function SyncButton({ onComplete, autoStart = false }: SyncButtonProps) {
         setSyncing(false);
         setAiWarning(warning ?? null);
         if (warning) {
-          toast.warning("AI categorization issue", {
+          toast.warning(t("aiCategorizationIssue"), {
             description: warning,
             duration: 6000,
             closeButton: true,
@@ -166,7 +167,7 @@ export function SyncButton({ onComplete, autoStart = false }: SyncButtonProps) {
         toast.error(message, {
           duration: Infinity,
           closeButton: true,
-          description: "Check the dev server terminal for full details.",
+          description: t("checkDevTerminal"),
         });
       }
     });
@@ -190,10 +191,10 @@ export function SyncButton({ onComplete, autoStart = false }: SyncButtonProps) {
           size="sm"
           onClick={() => handleSync()}
           disabled={syncing}
-          className="gap-1.5 rounded-r-none"
+          className="gap-1.5 rounded-e-none"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-          {syncing ? "Syncing…" : "Sync & Categorize"}
+          {syncing ? t("syncing") : t("syncAndCategorize")}
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -201,8 +202,8 @@ export function SyncButton({ onComplete, autoStart = false }: SyncButtonProps) {
               <Button
                 size="sm"
                 disabled={syncing || integrations.length === 0}
-                aria-label="Choose bank to sync"
-                className="rounded-l-none border-l border-primary-foreground/20 px-2"
+                aria-label={t("chooseBankToSync")}
+                className="rounded-s-none border-s border-primary-foreground/20 px-2"
               >
                 <ChevronDown className="h-3.5 w-3.5" />
               </Button>
@@ -210,15 +211,15 @@ export function SyncButton({ onComplete, autoStart = false }: SyncButtonProps) {
           />
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuItem onClick={() => handleSync()}>
-              Sync all banks
+              {t("syncAllBanks")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             {integrations.map((integration) => (
               <DropdownMenuItem
-                key={integration.provider}
-                onClick={() => handleSync(integration.provider)}
+                key={integration.id}
+                onClick={() => handleSync(integration.id)}
               >
-                Sync {BANK_PROVIDERS.find((bank) => bank.id === integration.provider)?.name ?? integration.provider}
+                {t("syncOneBank", { name: integration.label })}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>

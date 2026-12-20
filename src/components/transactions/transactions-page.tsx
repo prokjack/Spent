@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useLocale, useTranslations } from "next-intl";
 import { PageHeader } from "@/components/layout/app-shell";
 import { TransactionsTable } from "@/components/dashboard/transactions-table";
 import { PeriodSelector } from "@/components/dashboard/period-selector";
@@ -12,64 +13,84 @@ import {
   getCategories,
   getTransactions,
   getTransactionsSummary,
+  listIntegrations,
 } from "@/lib/api";
 import type { TransactionKindFilter } from "@/lib/api";
+import { expandCategoryFilterIds } from "@/lib/transaction-filters";
+import {
+  nextSortState,
+  type SortOrder,
+  type TransactionSortField,
+} from "@/lib/transaction-sort";
 import {
   addMonths,
   formatMonthLabel,
   getMonthRange,
 } from "@/lib/formatters";
-
-const FILTER_OPTIONS: { value: TransactionKindFilter; label: string }[] = [
-  { value: "all", label: "All activity" },
-  { value: "income", label: "Income" },
-  { value: "expense", label: "Expenses" },
-];
+import type { Locale } from "@/i18n/routing";
 
 export function TransactionsPage() {
+  const t = useTranslations("transactions");
+  const locale = useLocale() as Locale;
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<number | undefined>();
+  const [categoryFilter, setCategoryFilter] = useState<number[]>([]);
+  const [accountFilter, setAccountFilter] = useState<number[]>([]);
   const [page, setPage] = useState(0);
   const [kind, setKind] = useState<TransactionKindFilter>("all");
+  const [sortField, setSortField] = useState<TransactionSortField>("date");
+  const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
+
+  const filterOptions: { value: TransactionKindFilter; label: string }[] = [
+    { value: "all", label: t("filterAll") },
+    { value: "income", label: t("filterIncome") },
+    { value: "expense", label: t("filterExpenses") },
+  ];
 
   const { from, to } = getMonthRange(selectedDate);
 
-  // Resolve the user-selected category filter into either a single leaf id
-  // (passed as `category`) or, when a parent is picked, the set of its
-  // children (passed as `categoryIds`). Parents never directly carry
-  // transactions, so filtering by parent id alone would yield zero rows.
   const allCategoriesQuery = useQuery({
     queryKey: ["categories"],
     queryFn: () => getCategories(),
   });
-  const expandedFilter = (() => {
-    if (categoryFilter === undefined) {
-      return { category: undefined, categoryIds: undefined };
-    }
-    const all = allCategoriesQuery.data ?? [];
-    const childIds = all
-      .filter((c) => c.parentId === categoryFilter)
-      .map((c) => c.id);
-    if (childIds.length > 0) {
-      return { category: undefined, categoryIds: childIds };
-    }
-    return { category: categoryFilter, categoryIds: undefined };
-  })();
+  const integrationsQuery = useQuery({
+    queryKey: ["integrations"],
+    queryFn: () => listIntegrations(),
+  });
+
+  const expandedCategoryIds = expandCategoryFilterIds(
+    categoryFilter,
+    allCategoriesQuery.data ?? []
+  );
 
   const transactionsQuery = useQuery({
-    queryKey: ["transactions", from, to, search, categoryFilter, page, kind],
+    queryKey: [
+      "transactions",
+      from,
+      to,
+      search,
+      categoryFilter,
+      accountFilter,
+      page,
+      kind,
+      sortField,
+      sortOrder,
+    ],
     queryFn: () =>
       getTransactions({
         from,
         to,
         search: search || undefined,
-        category: expandedFilter.category,
-        categoryIds: expandedFilter.categoryIds,
+        categoryIds: expandedCategoryIds,
+        credentialIds:
+          accountFilter.length > 0 ? accountFilter : undefined,
         limit: 50,
         offset: page * 50,
         kind,
+        sort: sortField,
+        order: sortOrder,
       }),
+    placeholderData: keepPreviousData,
   });
 
   const summaryQuery = useQuery({
@@ -83,14 +104,21 @@ export function TransactionsPage() {
       kind === "income" ? getCategories("income") : getCategories("expense"),
   });
 
+  const monthLabel = formatMonthLabel(selectedDate, locale);
+
+  const summaryInitialLoading =
+    summaryQuery.isPending && summaryQuery.data === undefined;
+  const tableInitialLoading =
+    transactionsQuery.isPending && transactionsQuery.data === undefined;
+
   return (
     <>
       <PageHeader
-        title="Transactions"
-        meta={formatMonthLabel(selectedDate)}
+        title={t("pageTitle")}
+        meta={monthLabel}
         actions={
           <PeriodSelector
-            label={formatMonthLabel(selectedDate)}
+            label={monthLabel}
             onPrev={() => setSelectedDate((d) => addMonths(d, -1))}
             onNext={() => setSelectedDate((d) => addMonths(d, 1))}
           />
@@ -99,15 +127,15 @@ export function TransactionsPage() {
 
       <div className="space-y-6 p-4 md:p-6 lg:p-8">
         <AINotConnectedBanner />
-        <KpiCards summary={summaryQuery.data} loading={summaryQuery.isLoading} />
+        <KpiCards summary={summaryQuery.data} loading={summaryInitialLoading} />
 
         <WidgetsRow
           summary={summaryQuery.data}
-          loading={summaryQuery.isLoading}
+          loading={summaryInitialLoading}
         />
 
         <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-border bg-card p-1 w-fit">
-          {FILTER_OPTIONS.map((opt) => {
+          {filterOptions.map((opt) => {
             const active = kind === opt.value;
             return (
               <button
@@ -116,7 +144,7 @@ export function TransactionsPage() {
                 onClick={() => {
                   setKind(opt.value);
                   setPage(0);
-                  setCategoryFilter(undefined);
+                  setCategoryFilter([]);
                 }}
                 className={
                   active
@@ -134,11 +162,29 @@ export function TransactionsPage() {
           transactions={transactionsQuery.data?.transactions ?? []}
           total={transactionsQuery.data?.total ?? 0}
           categories={categoriesQuery.data ?? []}
-          loading={transactionsQuery.isLoading}
+          integrations={integrationsQuery.data ?? []}
+          loading={tableInitialLoading}
+          isFetching={transactionsQuery.isFetching}
+          sortField={sortField}
+          sortOrder={sortOrder}
+          onSortChange={(field) => {
+            const next = nextSortState(sortField, sortOrder, field);
+            setSortField(next.field);
+            setSortOrder(next.order);
+            setPage(0);
+          }}
           search={search}
           onSearchChange={setSearch}
           categoryFilter={categoryFilter}
-          onCategoryFilterChange={setCategoryFilter}
+          onCategoryFilterChange={(ids) => {
+            setCategoryFilter(ids);
+            setPage(0);
+          }}
+          accountFilter={accountFilter}
+          onAccountFilterChange={(ids) => {
+            setAccountFilter(ids);
+            setPage(0);
+          }}
           page={page}
           onPageChange={setPage}
         />

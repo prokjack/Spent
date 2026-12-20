@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   RECOMMENDED_OLLAMA_MODELS,
+  type AIProviderId,
   type OllamaModelInfo,
 } from "@/lib/types";
 import {
@@ -16,8 +17,9 @@ import {
   saveAIConfig,
   type PullEvent,
 } from "@/lib/api";
+import { LocalServerConfig } from "@/components/settings/local-server-config";
 
-type AIChoice = "claude" | "ollama" | "none";
+type AIChoice = AIProviderId;
 
 interface AIStepProps {
   onComplete: () => void;
@@ -35,6 +37,7 @@ interface PullState {
 const TINTS = {
   claude: { bg: "#fad6c0", mid: "#e89968", ink: "#7a4222" },
   ollama: { bg: "#dbedd1", mid: "#a8d18d", ink: "#3e5a2e" },
+  openai: { bg: "#d6e2f0", mid: "#8fb0d6", ink: "#2f4a6b" },
   none: { bg: "#e6dfd1", mid: "#a89978", ink: "#5b5240" },
 } as const;
 
@@ -61,6 +64,12 @@ const PROVIDERS: ProviderMeta[] = [
     icon: "◐",
   },
   {
+    id: "openai",
+    title: "Local server",
+    tagline: "Your own model via Strata, LM Studio or llama.cpp",
+    icon: "◈",
+  },
+  {
     id: "none",
     title: "Manual",
     tagline: "No AI, categorize transactions yourself",
@@ -74,6 +83,8 @@ export function AIStep({ onComplete, onBack }: AIStepProps) {
   const [showKey, setShowKey] = useState(false);
   const [ollamaUrl, setOllamaUrl] = useState("http://localhost:11434");
   const [ollamaModel, setOllamaModel] = useState("llama3.2:3b");
+  const [openaiUrl, setOpenaiUrl] = useState("http://localhost:8080/v1");
+  const [openaiModel, setOpenaiModel] = useState("");
   const [installedModels, setInstalledModels] = useState<string[]>([]);
   const [ollamaReachable, setOllamaReachable] = useState<boolean | null>(null);
   const [pullState, setPullState] = useState<PullState | null>(null);
@@ -107,7 +118,8 @@ export function AIStep({ onComplete, onBack }: AIStepProps) {
   const canContinue =
     choice === "none" ||
     (choice === "claude" && /^sk-ant-/.test(apiKey) && apiKey.length > 25) ||
-    (choice === "ollama" && modelInstalled);
+    (choice === "ollama" && modelInstalled) ||
+    (choice === "openai" && openaiModel.trim().length > 0);
 
   const handlePull = () => {
     setPullError(null);
@@ -152,6 +164,8 @@ export function AIStep({ onComplete, onBack }: AIStepProps) {
         apiKey: choice === "claude" ? apiKey : undefined,
         ollamaUrl: choice === "ollama" ? ollamaUrl : undefined,
         ollamaModel: choice === "ollama" ? ollamaModel : undefined,
+        openaiUrl: choice === "openai" ? openaiUrl : undefined,
+        openaiModel: choice === "openai" ? openaiModel : undefined,
       });
       onComplete();
     } finally {
@@ -218,6 +232,16 @@ export function AIStep({ onComplete, onBack }: AIStepProps) {
                         }}
                       />
                     )}
+                    {p.id === "openai" && (
+                      <div className="rounded-xl border border-border bg-card/60 p-4">
+                        <LocalServerConfig
+                          url={openaiUrl}
+                          setUrl={setOpenaiUrl}
+                          model={openaiModel}
+                          setModel={setOpenaiModel}
+                        />
+                      </div>
+                    )}
                     {p.id === "none" && <ManualNote />}
                   </div>
                 </motion.div>
@@ -253,7 +277,7 @@ function ProviderRow({
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-left transition-colors hover:bg-accent/40"
+      className="flex items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-start transition-colors hover:bg-accent/40"
       style={{
         borderColor: selected ? tint.mid : "var(--border)",
         background: selected
@@ -294,7 +318,7 @@ function ProviderRow({
           <Check className="h-3 w-3" strokeWidth={3} />
         </span>
       ) : (
-        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60 rtl:rotate-180" />
       )}
     </button>
   );
@@ -333,12 +357,12 @@ function ClaudeConfig({
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}
           placeholder="sk-ant-api03-..."
-          className="font-mono pr-14"
+          className="font-mono pe-14"
         />
         <button
           type="button"
           onClick={() => setShowKey(!showKey)}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent"
+          className="absolute end-2 top-1/2 -translate-y-1/2 rounded px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent"
         >
           {showKey ? "hide" : "show"}
         </button>
@@ -398,7 +422,7 @@ function OllamaConfig({
               href="https://ollama.com"
               target="_blank"
               rel="noreferrer"
-              className="ml-auto font-bold underline"
+              className="ms-auto font-bold underline"
             >
               Install ↗
             </a>
@@ -430,7 +454,7 @@ function OllamaConfig({
               key={m.name}
               type="button"
               onClick={() => setModel(m.name)}
-              className={`relative rounded-lg border bg-background p-2 text-left transition-colors ${
+              className={`relative rounded-lg border bg-background p-2 text-start transition-colors ${
                 model === m.name
                   ? "border-primary bg-primary/5"
                   : "border-border hover:border-primary/40"
@@ -475,7 +499,7 @@ function ManualNote() {
     <div className="rounded-xl border border-border bg-card/60 p-4 text-[12px] leading-relaxed text-muted-foreground">
       Spent will leave transactions <span className="text-foreground">uncategorized</span>;
       you can assign categories from the transactions table any time. Switch to
-      Claude or Ollama later in{" "}
+      Claude, Ollama or a local model server later in{" "}
       <span className="font-bold text-foreground">Settings → AI</span>.
     </div>
   );

@@ -10,6 +10,7 @@ const { createRequire } = require("node:module");
 const { EventEmitter } = require("node:events");
 const { inspect } = require("node:util");
 const ts = require("typescript");
+const Database = require("better-sqlite3");
 
 const ROOT = path.resolve(__dirname, "..");
 const DEP = path.join(ROOT, "node_modules/israeli-bank-scrapers");
@@ -42,7 +43,6 @@ function harness({ credentials = { ...baseCredentials(), idToken: SECRET.old }, 
   const events = [];
   const inserted = [];
   const failures = [];
-  const rows = new Map();
   const timers = new Map();
   const cache = new Map();
   let timerId = 0;
@@ -50,40 +50,9 @@ function harness({ credentials = { ...baseCredentials(), idToken: SECRET.old }, 
   let genericScrape = { success: true, accounts: [{ accountNumber: "fixture-account", transactions: [] }] };
   let genericCalls = 0;
   let bridge;
-  const rowKey = (workspace, provider) => `${workspace}:${provider}`;
-  if (credentials) rows.set(rowKey(999, "oneZero"), {
-    provider: "oneZero", credentials_encrypted: JSON.stringify(credentials),
-    iv: "fixture-iv", auth_tag: "fixture-tag", requires_manual_two_factor: 0,
-    createdAt: "2026-10-13", updatedAt: "2026-10-13",
-  });
-
-  const fakeDb = {
-    prepare(sql) {
-      return {
-        get(workspace, provider) {
-          if (sql.includes("COUNT(*)")) return { count: [...rows.keys()].filter((key) => key.startsWith(`${workspace}:`)).length };
-          return rows.get(rowKey(workspace, provider));
-        },
-        all(workspace) { return [...rows.entries()].filter(([key]) => key.startsWith(`${workspace}:`)).map(([, row]) => ({ ...row })); },
-        run(...args) {
-          if (sql.startsWith("INSERT INTO bank_credentials")) {
-            const [workspace, provider, encrypted, iv, authTag, flag] = args;
-            const key = rowKey(workspace, provider);
-            rows.set(key, { ...rows.get(key), provider, credentials_encrypted: encrypted, iv,
-              auth_tag: authTag, requires_manual_two_factor: flag ?? rows.get(key)?.requires_manual_two_factor ?? 0,
-              createdAt: "2026-10-13", updatedAt: "2026-10-13" });
-          } else if (sql.startsWith("DELETE FROM bank_credentials")) {
-            rows.delete(rowKey(args[0], args[1]));
-          } else if (sql.startsWith("UPDATE bank_credentials SET requires_manual_two_factor")) {
-            const row = rows.get(rowKey(args[1], args[2]));
-            if (row) row.requires_manual_two_factor = args[0];
-          } else {
-            throw new Error("Unexpected fake database statement");
-          }
-        },
-      };
-    },
-  };
+  // Credential queries and migrations stay real against an in-memory
+  // database, so the multi-account schema is exercised as in production.
+  const db = new Database(":memory:");
 
   function defaultResponse(endpoint, payload) {
     switch (endpoint) {
@@ -167,7 +136,7 @@ function harness({ credentials = { ...baseCredentials(), idToken: SECRET.old }, 
   const stubs = {
     "server-only": {},
     "next/server": { NextResponse: { json: (body, options) => Response.json(body, options) } },
-    "@/server/db/index": { getDb: () => fakeDb },
+    "@/server/db/index": { getDb: () => db },
     "@/server/lib/encryption": { encrypt: (value) => ({ encrypted: value, iv: "fixture-iv", authTag: "fixture-tag" }), decrypt: ({ encrypted }) => encrypted },
     "@/server/db/queries/settings": { getAppSettings: () => ({ monthsToSync: 3, aiProvider: null }) },
     "@/server/db/queries/workspaces": { getWorkspace: () => ({ id: 999, name: "Fixture workspace" }) },
@@ -182,6 +151,9 @@ function harness({ credentials = { ...baseCredentials(), idToken: SECRET.old }, 
     "@/server/db/queries/category-corrections": {},
     "@/server/ai/factory": { createAIProvider: () => null },
     "@/server/ai/ollama-manager": {},
+    "@/server/ai/openai-compatible": {},
+    "@/server/db/queries/excluded-merchants": { applyMerchantRulesToSyncRun() {} },
+    "@/server/sync/activity": { markSyncStart() {}, markSyncEnd() {}, markSyncHeartbeat() {} },
     "@/server/scrapers": { scrapeBank: async () => { genericCalls++; return genericScrape; } },
   };
 
@@ -223,7 +195,11 @@ function harness({ credentials = { ...baseCredentials(), idToken: SECRET.old }, 
   // production database. Credential query functions themselves stay real.
   stubs["../index"] = stubs["@/server/db/index"];
   stubs["../../lib/encryption"] = stubs["@/server/lib/encryption"];
+  load(path.join(ROOT, "src/server/db/migrate.ts")).runMigrations(db);
+  db.prepare("INSERT INTO workspaces (id, name, slug) VALUES (999, 'Fixture workspace', 'fixture')").run();
   const credentialsApi = load(path.join(ROOT, "src/server/db/queries/bank-credentials.ts"));
+  if (credentials) credentialsApi.saveBankCredentials(999, "oneZero", credentials);
+  const credentialId = () => credentialsApi.listBankCredentials(999).find((entry) => entry.provider === "oneZero")?.id;
   bridge = load(path.join(ROOT, "src/server/sync/otp-bridge.ts"));
   const orchestrator = load(path.join(ROOT, "src/server/sync/orchestrator.ts"));
   function send(event, data) {
@@ -256,8 +232,9 @@ function harness({ credentials = { ...baseCredentials(), idToken: SECRET.old }, 
   }
   return {
     requests, events, inserted, failures, credentialsApi, bridge, load, context, assertSafe,
-    credentials: () => credentialsApi.getBankCredentials(999, "oneZero"),
-    sync: () => orchestrator.syncWorkspace(999, "oneZero", send),
+    credentialId,
+    credentials: () => credentialsApi.getBankCredentials(999, credentialId()),
+    sync: () => orchestrator.syncWorkspace(999, undefined, send),
     count: (endpoint) => requests.filter((request) => request.endpoint === endpoint).length,
     eventCount: (event) => events.filter((entry) => entry.event === event).length,
     genericCalls: () => genericCalls,
@@ -268,7 +245,7 @@ function harness({ credentials = { ...baseCredentials(), idToken: SECRET.old }, 
 function request(body, method = "POST") {
   return new Request("http://127.0.0.1:3000/api/fixture", { method, headers: { "content-type": "application/json", "x-workspace-id": "999" }, body: JSON.stringify(body) });
 }
-const params = () => ({ params: Promise.resolve({ provider: "oneZero" }) });
+const params = (h) => ({ params: Promise.resolve({ id: String(h.credentialId()) }) });
 function providerResult(summary) { assert.equal(summary.providers.length, 1); return summary.providers[0]; }
 function expectOtp(h, count) {
   assert.equal(h.eventCount("provider-2fa-needed"), count);
@@ -433,8 +410,8 @@ for (const otp of ["cancel", "timeout"]) test(`OTP ${otp} cleans up bridge and r
 
 test("Credential GET and metadata expose identity presence, never identity or OTP fields", async () => {
   const h = harness({ credentials: { ...baseCredentials(), idToken: SECRET.old, otpLongTermToken: SECRET.legacy } });
-  const route = h.load(path.join(ROOT, "src/app/api/integrations/[provider]/route.ts"));
-  const response = await route.GET(new Request("http://127.0.0.1/api/fixture"), params());
+  const route = h.load(path.join(ROOT, "src/app/api/integrations/[id]/route.ts"));
+  const response = await route.GET(new Request("http://127.0.0.1/api/fixture"), params(h));
   const body = await response.json();
   assert.equal(body.hasTwoFactorToken, true);
   assert.equal(Object.hasOwn(body.credentials, "idToken"), false);
@@ -444,8 +421,8 @@ test("Credential GET and metadata expose identity presence, never identity or OT
   // is asserted separately from sync's broader public-output secrecy contract.
   assert.equal(JSON.stringify(body).includes(SECRET.old), false);
   assert.equal(JSON.stringify(body).includes(SECRET.legacy), false);
-  h.credentialsApi.updateCredentialField(999, "oneZero", "idToken", null);
-  const legacyOnly = await (await route.GET(new Request("http://127.0.0.1/api/fixture"), params())).json();
+  h.credentialsApi.updateCredentialField(999, h.credentialId(), "idToken", null);
+  const legacyOnly = await (await route.GET(new Request("http://127.0.0.1/api/fixture"), params(h))).json();
   assert.equal(legacyOnly.hasTwoFactorToken, false);
   assert.equal(h.credentialsApi.listBankCredentials(999)[0].hasTwoFactorToken, false);
   h.assertSafe();
@@ -459,7 +436,7 @@ for (const edit of ["blank password", "new password", "changed email", "changed 
   if (edit === "new password") submitted.password = "new-fixture-password";
   if (edit === "changed email") submitted.email = "other@example.invalid";
   if (edit === "changed phone") submitted.phoneNumber = "+972511111111";
-  const response = await route.POST(request({ provider: "oneZero", credentials: submitted }));
+  const response = await route.POST(request({ provider: "oneZero", credentialId: h.credentialId(), credentials: submitted }));
   assert.equal(response.status, 200);
   const saved = h.credentials();
   assert.equal(saved.idToken === SECRET.old, !edit.startsWith("changed"));
@@ -481,8 +458,8 @@ test("Fresh credential save discards user-submitted identity and OTP tokens", as
 
 test("Credential reset removes both token formats and next sync requests SMS", async () => {
   const h = harness({ credentials: { ...baseCredentials(), idToken: SECRET.old, otpLongTermToken: SECRET.legacy } });
-  const route = h.load(path.join(ROOT, "src/app/api/integrations/[provider]/route.ts"));
-  const response = await route.PATCH(request({ resetTwoFactorToken: true }, "PATCH"), params());
+  const route = h.load(path.join(ROOT, "src/app/api/integrations/[id]/route.ts"));
+  const response = await route.PATCH(request({ resetTwoFactorToken: true }, "PATCH"), params(h));
   assert.equal(response.status, 200);
   assert.equal(Object.hasOwn(h.credentials(), "idToken"), false);
   assert.equal(Object.hasOwn(h.credentials(), "otpLongTermToken"), false);
@@ -496,11 +473,11 @@ test("Credential reset removes both token formats and next sync requests SMS", a
 test("Setup test reports pending without scraping or sending SMS", async () => {
   const h = harness();
   const route = h.load(path.join(ROOT, "src/app/api/setup/bank/test/route.ts"));
-  const response = await route.POST(request({ provider: "oneZero" }));
+  const response = await route.POST(request({ provider: "oneZero", credentialId: h.credentialId() }));
   const body = await response.json();
   assert.equal(body.status, "pending");
   assert.equal(Object.hasOwn(body, "success"), false);
-  assert.equal(body.message, "Credentials saved. Authentication pending. Run Sync & Categorize from the dashboard to verify the SMS code.");
+  assert.equal(body.message, "Authentication pending. Save, then run Sync & Categorize from the dashboard to verify the SMS code.");
   assert.equal(h.requests.length, 0);
   assert.equal(h.genericCalls(), 0);
   h.assertSafe(body);
@@ -520,10 +497,10 @@ test("Setup test reports failed when credentials are absent", async () => {
 
 for (const success of [true, false]) test(`Setup test preserves other-provider ${success ? "verified" : "failed"} semantics`, async () => {
   const h = harness();
-  h.credentialsApi.saveBankCredentials(999, "hapoalim", { userCode: "fixture-user", password: SECRET.password });
+  const hapoalimId = h.credentialsApi.saveBankCredentials(999, "hapoalim", { userCode: "fixture-user", password: SECRET.password });
   h.setGeneric(success ? { success: true, accounts: [{ accountNumber: "fixture-account", transactions: [] }] } : { success: false, accounts: [], errorMessage: "Fixture connection failure" });
   const route = h.load(path.join(ROOT, "src/app/api/setup/bank/test/route.ts"));
-  const response = await route.POST(request({ provider: "hapoalim" }));
+  const response = await route.POST(request({ provider: "hapoalim", credentialId: hapoalimId }));
   const body = await response.json();
   assert.equal(body.status, success ? "verified" : "failed");
   assert.equal(Object.hasOwn(body, "success"), false);

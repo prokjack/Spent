@@ -4,7 +4,8 @@ import { getDb } from "../index";
 import type { AppSettings } from "@/lib/types";
 
 // Global settings live in the `settings` table and apply to every workspace.
-// Currently: ai_provider, ai_ollama_url, ai_ollama_model, plus the encrypted
+// Currently: ai_provider, ai_ollama_url, ai_ollama_model, ai_openai_url,
+// ai_openai_model, plus the encrypted
 // Claude API key triple (ai_api_key_encrypted/iv/auth_tag).
 export function getGlobalSetting(key: string): string | null {
   const row = getDb()
@@ -67,17 +68,21 @@ export function getAppSettings(workspaceId: number): AppSettings {
   const targetRaw = getWorkspaceSetting(workspaceId, "monthly_target");
   const target = targetRaw != null ? Number(targetRaw) : NaN;
   const storedTime = getGlobalSetting("auto_sync_time");
+  const storedLang = getGlobalSetting("language");
   return {
     monthsToSync: Number(getWorkspaceSetting(workspaceId, "months_to_sync") ?? "3"),
     aiProvider: (getGlobalSetting("ai_provider") ?? "none") as AppSettings["aiProvider"],
     ollamaUrl: getGlobalSetting("ai_ollama_url") ?? "http://localhost:11434",
     ollamaModel: getGlobalSetting("ai_ollama_model") ?? "llama3.2:3b",
+    openaiUrl: getGlobalSetting("ai_openai_url") ?? "http://localhost:8080/v1",
+    openaiModel: getGlobalSetting("ai_openai_model") ?? "",
     showBrowser: getWorkspaceSetting(workspaceId, "scraper_show_browser") === "true",
     paydayDay: Number(getWorkspaceSetting(workspaceId, "payday_day") ?? "1"),
     monthlyTarget: Number.isFinite(target) && target > 0 ? target : null,
     autoSyncEnabled: getGlobalSetting("auto_sync_enabled") === "true",
     autoSyncTime:
       storedTime && AUTO_SYNC_TIME_RE.test(storedTime) ? storedTime : "06:00",
+    language: storedLang === "he" ? "he" : "en",
   };
 }
 
@@ -98,6 +103,12 @@ export function updateAppSettings(
     }
     if (settings.ollamaModel !== undefined) {
       setGlobalSetting("ai_ollama_model", settings.ollamaModel);
+    }
+    if (settings.openaiUrl !== undefined) {
+      setGlobalSetting("ai_openai_url", settings.openaiUrl);
+    }
+    if (settings.openaiModel !== undefined) {
+      setGlobalSetting("ai_openai_model", settings.openaiModel);
     }
     if (settings.showBrowser !== undefined) {
       setWorkspaceSetting(
@@ -133,6 +144,12 @@ export function updateAppSettings(
         throw new Error("autoSyncTime must be HH:MM 24-hour");
       }
       setGlobalSetting("auto_sync_time", settings.autoSyncTime);
+    }
+    if (settings.language !== undefined) {
+      if (settings.language !== "en" && settings.language !== "he") {
+        throw new Error("language must be 'en' or 'he'");
+      }
+      setGlobalSetting("language", settings.language);
     }
   });
   update();

@@ -8,6 +8,7 @@ import {
   hasWorkspaceHeader,
 } from "@/server/lib/workspace-context";
 import { cancelOtpRequest } from "@/server/sync/otp-bridge";
+import { markSyncEnd, markSyncStart } from "@/server/sync/activity";
 
 function sseEvent(
   event: string,
@@ -18,8 +19,12 @@ function sseEvent(
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as {
-    provider?: string;
+    credentialId?: number;
   };
+  const filterCredentialId =
+    body.credentialId != null && Number.isFinite(body.credentialId)
+      ? body.credentialId
+      : undefined;
 
   // When the request includes X-Workspace-ID we sync only that workspace
   // (the in-app "Sync now" button). When it's absent we treat it as a
@@ -49,15 +54,17 @@ export async function POST(request: Request) {
         }
       });
 
+      const headerPathTracking = headerPresent;
+      if (headerPathTracking) markSyncStart("manual");
       try {
         const summaries: WorkspaceSummary[] = [];
         if (headerPresent) {
           const workspaceId = getWorkspaceIdFromRequest(request);
           summaries.push(
-            await syncWorkspace(workspaceId, body.provider, send)
+            await syncWorkspace(workspaceId, filterCredentialId, send)
           );
         } else {
-          summaries.push(...(await runAllWorkspaces(body.provider, send)));
+          summaries.push(...(await runAllWorkspaces(filterCredentialId, send)));
         }
 
         const totalAdded = summaries.reduce((s, w) => s + w.added, 0);
@@ -96,6 +103,8 @@ export async function POST(request: Request) {
             ? error.message.replace(/\b\d{5,}\b/g, "[REDACTED]")
             : "An unexpected error occurred";
         send("error", { message });
+      } finally {
+        if (headerPathTracking) markSyncEnd();
       }
 
       controller.close();

@@ -10,6 +10,10 @@
 **Local-only personal finance for Israeli bank accounts.**
 Encrypted. AI-categorized. Yours.
 
+[![Website](https://img.shields.io/badge/%F0%9F%8C%90%20Website-1F4D33?style=for-the-badge&labelColor=1F4D33)](https://prokjack.github.io/Spent/)
+[![Docs](https://img.shields.io/badge/%F0%9F%93%96%20Docs-1F4D33?style=for-the-badge&labelColor=1F4D33)](https://prokjack.github.io/Spent/getting-started)
+[![Install](https://img.shields.io/badge/%E2%AC%87%20Install-28C75B?style=for-the-badge&labelColor=28C75B)](https://prokjack.github.io/Spent/install/mac)
+
 [![Next.js](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs&logoColor=white&style=flat-square)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white&style=flat-square)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white&style=flat-square)](https://www.typescriptlang.org/)
@@ -18,6 +22,9 @@ Encrypted. AI-categorized. Yours.
 [![Status: Beta](https://img.shields.io/badge/Status-Beta-blueviolet?style=flat-square)](#features)
 
 </div>
+
+> [!NOTE]
+> This is [prokjack/Spent](https://github.com/prokjack/Spent), a fork of [Shaya16/Spent](https://github.com/Shaya16/Spent) by Shay Avivi. Credit for the original app goes to upstream.
 
 > [!WARNING]
 > Personal, local-only tool. Scraping financial institutions may violate their Terms of Service. Use only for your own accounts on your own machine. **Do not deploy as a hosted service.**
@@ -75,7 +82,7 @@ Polished buttercream-and-sage palette in light mode, warm charcoal in dark. Syst
 <td valign="top">
 
 ### 🍎 Menu bar / tray app
-Optional native companion lives in your menu bar (macOS) or notification area (Windows) — one click to open the dashboard or trigger a sync.
+Native companion in your menu bar (macOS) or notification area (Windows). Status indicator, one-click open dashboard, sync, and start/stop/restart the service.
 
 </td>
 </tr>
@@ -96,6 +103,14 @@ Pull up to 3 months of transactions per sync (configurable). Most banks support 
 
 ### 🔍 Merchant memory
 Once you correct an AI categorization, Spent remembers — same merchant goes to the right category next time.
+
+</td>
+</tr>
+<tr>
+<td colspan="3" valign="top">
+
+### 🌐 English & Hebrew (RTL)
+Toggle between English (default) and עברית from **Settings → Appearance**. Hebrew flips the entire app to right-to-left with translated UI, bank names, predefined categories, currency, and date formatting. Powered by [`next-intl`](https://next-intl.dev/) — drop in a new `<locale>.json` under [`src/i18n/messages/`](src/i18n/messages/) to add another language.
 
 </td>
 </tr>
@@ -144,7 +159,7 @@ flowchart LR
     Scraper["Puppeteer scraper<br/>(israeli-bank-scrapers)"]
     DB[("📦 SQLite<br/>data/spent.db<br/>(WAL mode)")]
     AI{"🤖 AI provider<br/>Claude · Ollama · None"}
-    UI["🖥 Dashboard<br/>http://spent.local:41234"]
+    UI["🖥 Dashboard<br/>http://spent.localhost:41234"]
 
     Bank -->|HTTPS<br/>credentials encrypted| Scraper
     Scraper -->|new transactions| DB
@@ -175,12 +190,12 @@ Don't see your bank? Adding a scraper is a small wrapper around `israeli-bank-sc
 
 ## AI providers
 
-| | **Claude** (Anthropic) | **Ollama** (local) | **None** |
-|---|---|---|---|
-| Cost | ~₪0.004 per sync | Free | Free |
-| Accuracy | Best | Good (depends on model) | Manual |
-| Network | `api.anthropic.com` | `localhost:11434` | Offline |
-| Setup | API key | Install Ollama + pull a model | Nothing |
+| | **Claude** (Anthropic) | **Ollama** (local) | **Local server** (OpenAI-compatible) | **None** |
+|---|---|---|---|---|
+| Cost | ~₪0.004 per sync | Free | Free | Free |
+| Accuracy | Best | Good (depends on model) | Good (depends on model) | Manual |
+| Network | `api.anthropic.com` | `localhost:11434` | Your server, e.g. `localhost:8080` | Offline |
+| Setup | API key | Install Ollama + pull a model | Run Strata, LM Studio, llama.cpp or vLLM | Nothing |
 
 Default model when Claude is selected: `claude-haiku-4-5` (cheap, fast, accurate for categorization). For Ollama, `llama3.2:3b` remains the lightweight setup default. On a 32 GB GPU, the installed `qwen3.8:27b-mtp-q4_K_M` model is recommended for Hebrew categorization and following saved corrections. Select it in **Settings → AI provider**.
 
@@ -190,50 +205,39 @@ Ollama categorization disables thinking and uses a JSON array schema to return o
 
 ## Requirements
 
-- **Node.js 22.22.2+** (required by `israeli-bank-scrapers` 6.12.2)
+- **Node.js 22.22.2+**
 - **macOS 13+**, **Ubuntu 22+** (with systemd), or **Windows 11**
+- **Build tools for the menubar** (only if you want the tray; `npm run setup` will offer to install these for you if they're missing):
+  - macOS: Xcode Command Line Tools (`xcode-select --install`)
+  - Windows: .NET 8 SDK (`winget install Microsoft.DotNet.SDK.8`)
 - A bank account with **2FA disabled** (most Israeli banks require this for automation — OneZero is the exception)
 
 ### One Zero authentication
 
-One Zero uses SMS verification on first sync. **Test connection** saves credentials and reports **Authentication pending** without sending SMS. Run **Sync & Categorize** and enter the code in Spent. A successful session saves an encrypted sign-in identity for later syncs; changing email or phone, resetting 2FA, or a JSON HTTP 401 session rejection requires fresh SMS. Transport failures preserve the saved identity and do not trigger SMS recovery.
+One Zero uses SMS verification on first sync. **Test connection** reports **Authentication pending** without sending SMS. Save, then run **Sync & Categorize** and enter the code in Spent. A successful session saves an encrypted sign-in identity for later syncs; changing email or phone, resetting 2FA, or a JSON HTTP 401 session rejection requires fresh SMS. Transport failures preserve the saved identity and do not trigger SMS recovery.
 
-`npm install` and production `npm ci --omit=dev` apply `patches/israeli-bank-scrapers+6.12.2.patch` through pinned `patch-package`. This scoped mTLS and identity-login patch is based on [upstream PR #1177](https://github.com/eshaham/israeli-bank-scrapers/pull/1177), commit `bf03db56fe49c4065fa526b04f14baabc1ad9085`. It uses the upstream public application certificate, valid through August 5, 2027, with normal server-certificate verification. Other providers keep their existing transport. Do not skip install scripts; review certificate acceptance and expiry before upgrading this dependency.
+`npm install` and production `npm ci --omit=dev` apply `patches/israeli-bank-scrapers+6.13.3.patch` through pinned `patch-package`. This scoped mTLS and identity-login patch is based on [upstream PR #1177](https://github.com/eshaham/israeli-bank-scrapers/pull/1177), commit `bf03db56fe49c4065fa526b04f14baabc1ad9085`. It uses the upstream public application certificate, valid through August 5, 2027, with normal server-certificate verification. Other providers keep their existing transport. Do not skip install scripts; review certificate acceptance and expiry before upgrading this dependency.
 
 Run network-free regression scenarios with `node --test tests/one-zero-sync.test.cjs`. They use synthetic bank responses and in-memory credentials, never the real database.
 
 ## Install
 
+> Prefer a screenshot-by-screenshot walkthrough? The [step-by-step install guides](https://prokjack.github.io/Spent/getting-started/) on the docs site cover macOS and Windows separately, with build-tool setup and tray-app gotchas spelled out.
+
 ```bash
-git clone https://github.com/Shaya16/Spent.git
+git clone https://github.com/prokjack/Spent.git
 cd spent
 npm install
-npm run build
-npm run service:install
+npm run setup
 ```
 
-`service:install` registers an auto-start unit (LaunchAgent on macOS / systemd on Linux / Task Scheduler on Windows) and adds `127.0.0.1 spent.local` to your hosts file. The hosts edit is the only step that asks for `sudo` / Administrator.
+`npm run setup` does everything: builds the Next.js app, installs the always-on service (LaunchAgent on macOS / systemd on Linux / Task Scheduler on Windows), builds the platform menubar from source, installs it to the standard location, registers it to auto-start at login, and opens the dashboard. On Windows it also writes a `127.0.0.1 spent.localhost` line to your hosts file (the only step that asks for Administrator). macOS and Linux resolve `*.localhost` natively, so setup runs sudo-free there.
 
-Open **`http://spent.local:41234`** and bookmark it.
+On Linux there is no native menubar. `npm run setup` installs the service and opens the browser. Control the service with `npm run service:*` (see below).
 
-**Menu bar / tray app (optional)** — native status icon with one-click open, sync, and start/stop. Pre-built binaries are attached to every [release](https://github.com/Shaya16/Spent/releases/latest), so no toolchain needed.
+First launch of the menubar on macOS/Windows shows an unsigned-binary warning (Gatekeeper / SmartScreen). That's expected: you built it locally and didn't pay for a code-signing certificate. Right-click → Open (macOS) or "More info" → "Run anyway" (Windows). One-time.
 
-**macOS** (`Spent.app.zip`):
-```bash
-unzip Spent.app.zip -d ~/Applications/
-xattr -dr com.apple.quarantine ~/Applications/Spent.app   # if Gatekeeper complains
-open ~/Applications/Spent.app
-```
-
-**Windows** (`Spent.exe`):
-```powershell
-mkdir $env:LOCALAPPDATA\Programs\Spent
-Move-Item .\Spent.exe $env:LOCALAPPDATA\Programs\Spent\
-# SmartScreen on first launch: "More info" → "Run anyway"
-# For auto-start: drop a shortcut to Spent.exe into shell:startup
-```
-
-First launch on either platform shows an unsigned-binary warning. That's expected for an open-source project without paid code-signing certificates.
+Open **`http://spent.localhost:41234`** and bookmark it.
 
 ## First-time setup
 
@@ -249,17 +253,17 @@ In the browser:
 
 | What you want | Run |
 |---|---|
-| Just use the app (no coding) | Open `http://spent.local:41234` |
+| Just use the app (no coding) | Open `http://spent.localhost:41234` |
 | Code and see changes instantly | `npm run dev` → `http://127.0.0.1:3000` |
 | Update the always-on app after editing | `npm run service:reload` |
 
-On Home, **Sync & Categorize** syncs all connected banks. Use its adjacent arrow to choose one bank instead; the same progress dialog handles SMS verification for the selected bank.
+On Home, **Sync & Categorize** syncs all connected banks. Use its adjacent arrow to choose one bank account instead; the same progress dialog handles SMS verification for the selected account.
 
 In VS Code, select **Spent: Development** in Run and Debug and press **F5**. The launch configuration starts the local development server and opens `http://127.0.0.1:3000` once it is ready. Stop debugging to stop the server.
 
 Rare cases:
 
-- Hacking on the menu bar app itself → see [Building the menubar from source](#building-the-menubar-from-source) under Contributing.
+- Changed the menu bar app source → `npm run menubar:install:mac` (or `:windows`) to rebuild and reinstall.
 - Changed install scripts or hostname → `npm run service:uninstall && npm run service:install`.
 
 ## Service commands
@@ -272,6 +276,30 @@ Rare cases:
 | `npm run service:logs` | Tail server logs |
 | `npm run service:open` | Open the app in your browser |
 | `npm run service:uninstall` | Remove auto-start and hosts entry. `data/` is untouched. |
+
+## Uninstall
+
+```bash
+npm run uninstall
+```
+
+Reverses everything `npm run setup` installed:
+
+- Stops the background service and removes the LaunchAgent / Task Scheduler entry / systemd unit.
+- Windows: removes the `127.0.0.1 spent.localhost` line from your hosts file (asks for Administrator). macOS/Linux don't have a hosts entry to remove unless you're upgrading from an older install — in that case the legacy `spent.local` line is cleaned up automatically.
+- Quits the menubar, removes the installed app, and removes it from Login Items / Startup.
+
+**Kept on purpose:**
+
+- `data/`: your transactions, budgets, and encryption key. To wipe your data: `rm -rf data/`.
+- The repo itself. To remove Spent entirely: `rm -rf data/ && cd .. && rm -rf spent/`.
+
+If you only want to remove the menubar but keep the always-on web app:
+
+- **macOS**: `rm -rf ~/Applications/Spent.app` and remove "Spent" from System Settings → General → Login Items.
+- **Windows**: delete `%LOCALAPPDATA%\Programs\Spent\` and remove `Spent.lnk` from `shell:startup`.
+
+If you only want to remove the always-on service but keep the menubar (so it's there if you reinstall later): `npm run service:uninstall`.
 
 ## Security at a glance
 
@@ -315,28 +343,33 @@ spent/
 │       ├── db/               SQLite singleton, migrations, query helpers
 │       ├── lib/              Encryption, dedup, transfer detection, pace
 │       └── scrapers/         Wrapper around israeli-bank-scrapers
-├── menubar/                  Optional tray companions
+├── menubar/                  Tray companions (built locally by `npm run setup`)
 │   ├── mac/                  Swift MenuBarExtra app
-│   └── windows/              C# WPF NotifyIcon app
-├── scripts/service/          LaunchAgent / systemd installer
+│   └── windows/              C# WinForms NotifyIcon app
+├── scripts/service/          LaunchAgent / systemd / Task Scheduler installer
+├── website/                  Astro + Starlight docs site (auto-deploys to GitHub Pages)
+├── .github/workflows/        CI — docs site deploy
+├── Spent.sln                 Visual Studio solution for the Windows menubar project
 └── data/                     SQLite + encryption key (gitignored)
 ```
 
 ## Troubleshooting
 
+> The [Troubleshooting docs](https://prokjack.github.io/Spent/troubleshooting/) cover Defender, Gatekeeper, Cloudflare bot challenges, and bank-specific quirks in more depth.
+
 - **Port 41234 in use** → `lsof -nP -iTCP:41234 -sTCP:LISTEN` (Unix) or `netstat -ano | findstr :41234` (Windows). Kill the offender and re-run install.
 - **Gatekeeper blocks `Spent.app`** → right-click → Open → Open. One-time.
 - **Linux: "systemd user instance not available"** → `loginctl enable-linger $USER`.
-- **Windows: hosts edit fails** → re-run install from an elevated PowerShell.
+- **Windows: hosts edit fails / `spent.localhost` doesn't resolve** → re-run install from an elevated PowerShell (Win+X → "Terminal (Admin)") so it can edit `C:\Windows\System32\drivers\etc\hosts`. After the edit, the installer flushes the DNS cache automatically; if you edited hosts manually, run `ipconfig /flushdns`. `http://127.0.0.1:41234` always works as a fallback.
 - **Bank scrape fails with "Cloudflare"** → temporarily run with `SPENT_DISABLE_CHROMIUM_SANDBOX=1` to let Puppeteer use a real Chrome profile.
 
 ## Roadmap
 
+- [x] Hebrew UI with full RTL layout
 - [ ] Visa Cal scraper
 - [ ] Bank Leumi scraper
 - [ ] CSV / OFX export
 - [ ] Custom user-defined categories
-- [ ] Hebrew UI
 - [ ] Mobile companion (Phase 2)
 - [ ] Multiple workspaces in the menu bar / tray app
 
@@ -346,6 +379,7 @@ Spent is built for personal use first, open-source second. PRs welcome for:
 
 - **New bank integrations** — add to `BANK_PROVIDERS` in [src/lib/types.ts](src/lib/types.ts), map to `CompanyTypes` in [src/server/scrapers/index.ts](src/server/scrapers/index.ts), flip `enabled: true`.
 - **New AI providers** — implement the `AIProvider` interface from [src/server/ai/types.ts](src/server/ai/types.ts), register in [src/server/ai/factory.ts](src/server/ai/factory.ts), and add an option to the setup wizard.
+- **New languages** — add `<locale>.json` under [src/i18n/messages/](src/i18n/messages/), mirroring the keys in `en.json`, and append the locale to [src/i18n/routing.ts](src/i18n/routing.ts). Toggle wires itself up automatically.
 - **UI polish, bug fixes, documentation.**
 
 Conventions:
@@ -353,21 +387,6 @@ Conventions:
 - TypeScript strict mode. No `any` without a comment.
 - Conventional commits: `feat:`, `fix:`, `chore:`, `docs:`, `refactor:`.
 - Comments only where the "why" isn't obvious. No em dashes in code, commits, or docs.
-
-### Building the menubar from source
-
-End users should grab the prebuilt binaries from [Releases](https://github.com/Shaya16/Spent/releases/latest). Local builds are only needed when you're changing the menubar app itself:
-
-```bash
-# macOS: needs Xcode Command Line Tools (xcode-select --install)
-npm run menubar:install                  # builds + copies to ~/Applications/
-
-# Windows: needs .NET 8 SDK (winget install Microsoft.DotNet.SDK.8)
-npm run menubar:build:windows
-Copy-Item menubar\windows\build\Spent.exe $env:LOCALAPPDATA\Programs\Spent\
-```
-
-Release artifacts are built by [.github/workflows/release.yml](.github/workflows/release.yml) on every `v*` tag push, or on demand via Actions tab → release → Run workflow (you type the tag name in the input field).
 
 ## License
 
@@ -381,4 +400,5 @@ Built on the shoulders of:
 - [Next.js 16](https://nextjs.org/) and [React 19](https://react.dev/)
 - [`shadcn/ui`](https://ui.shadcn.com/) on top of [`base-ui`](https://base-ui.com/)
 - [`better-sqlite3`](https://github.com/WiseLibs/better-sqlite3)
+- [`next-intl`](https://next-intl.dev/) for English / Hebrew i18n
 - [Anthropic Claude](https://www.anthropic.com/) and the local-LLM crew at [Ollama](https://ollama.com/)

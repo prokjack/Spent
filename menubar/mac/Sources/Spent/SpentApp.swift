@@ -6,7 +6,7 @@ import Foundation
 // in Info.plist. Do not change healthURL/syncURL/sameOrigin without re-reviewing
 // that. openInBrowserURL is handed to NSWorkspace and opens in the user's
 // browser, which is not subject to ATS, so it can use the friendly hostname.
-private let openInBrowserURL = URL(string: "http://spent.local:41234")!
+private let openInBrowserURL = URL(string: "http://spent.localhost:41234")!
 private let healthURL = URL(string: "http://127.0.0.1:41234/api/health")!
 private let syncURL = URL(string: "http://127.0.0.1:41234/api/sync")!
 private let sameOrigin = "http://127.0.0.1:41234"
@@ -172,6 +172,10 @@ private func stopService() {
     _ = runLaunchctl(["bootout", "gui/\(getuid())/\(launchAgentLabel)"])
 }
 
+private func restartService() {
+    _ = runLaunchctl(["kickstart", "-k", "gui/\(getuid())/\(launchAgentLabel)"])
+}
+
 // Deactivating the app closes the MenuBarExtra(.window) popover.
 private func dismissPopover() {
     NSApp.deactivate()
@@ -320,6 +324,14 @@ private struct PopoverContent: View {
     private var serviceSection: some View {
         VStack(spacing: 1) {
             if model.isOnline {
+                MenuRow(
+                    icon: "arrow.clockwise",
+                    title: "Restart service",
+                    action: {
+                        restartService()
+                        Task { await model.pollOnce() }
+                    }
+                )
                 MenuRow(
                     icon: "stop.fill",
                     title: "Stop service",

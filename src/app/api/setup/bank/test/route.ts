@@ -1,31 +1,48 @@
 import { NextResponse } from "next/server";
-import { getBankCredentials } from "@/server/db/queries/bank-credentials";
+import {
+  getBankCredentials,
+  getRequiresManualTwoFactor,
+} from "@/server/db/queries/bank-credentials";
 import { scrapeBank } from "@/server/scrapers";
 import { BANK_PROVIDERS, type BankProvider } from "@/lib/types";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
 
 export async function POST(request: Request) {
   const workspaceId = getWorkspaceIdFromRequest(request);
-  const body = (await request.json()) as { provider: string };
+  const body = (await request.json()) as {
+    provider: string;
+    credentialId?: number;
+    credentials?: Record<string, string>;
+  };
 
-  const credentials = getBankCredentials(workspaceId, body.provider);
+  const credentials =
+    body.credentials ??
+    (body.credentialId != null
+      ? getBankCredentials(workspaceId, body.credentialId)
+      : null);
+
   if (!credentials) {
     return NextResponse.json(
-      { status: "failed", message: "No credentials found for this provider" },
+      { status: "failed", message: "No credentials found for this account" },
       { status: 400 }
     );
   }
 
   const providerInfo = BANK_PROVIDERS.find((p) => p.id === body.provider);
   if (providerInfo?.supportsProgrammaticTwoFactor) {
-    // We cannot run a deep scraper test for banks requiring an OTP bridge
-    // outside of an active SSE sync run.
+    // A deep test would need the OTP bridge, which only exists inside an
+    // active SSE sync run.
     return NextResponse.json({
       status: "pending",
       message:
-        "Credentials saved. Authentication pending. Run Sync & Categorize from the dashboard to verify the SMS code.",
+        "Authentication pending. Save, then run Sync & Categorize from the dashboard to verify the SMS code.",
     });
   }
+
+  const manualTwoFactor =
+    body.credentialId != null
+      ? getRequiresManualTwoFactor(workspaceId, body.credentialId)
+      : false;
 
   const sevenDaysAgo = new Date();
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
@@ -34,7 +51,8 @@ export async function POST(request: Request) {
     workspaceId,
     body.provider as BankProvider,
     credentials,
-    sevenDaysAgo
+    sevenDaysAgo,
+    { manualTwoFactor }
   );
 
   if (!result.success) {

@@ -10,6 +10,9 @@
     "lint": "eslint",
     "security:audit": "npm audit --omit=dev",
     "security:outdated": "npm outdated",
+    "docs:screenshots": "node scripts/capture-docs-screenshots.mjs",
+    "setup": "node scripts/setup.mjs",
+    "uninstall": "node scripts/uninstall.mjs",
     "service:install": "node scripts/service/install.mjs install",
     "service:uninstall": "node scripts/service/install.mjs uninstall",
     "service:start": "node scripts/service/install.mjs start",
@@ -19,8 +22,9 @@
     "service:logs": "node scripts/service/install.mjs logs",
     "service:open": "node scripts/service/install.mjs open",
     "menubar:build": "bash menubar/mac/build.sh",
-    "menubar:install": "bash menubar/mac/build.sh && cp -R menubar/mac/build/Spent.app ~/Applications/",
-    "menubar:build:windows": "powershell -ExecutionPolicy Bypass -File menubar/windows/build.ps1"
+    "menubar:install:mac": "bash menubar/mac/build.sh && cp -R menubar/mac/build/Spent.app ~/Applications/",
+    "menubar:build:windows": "powershell -ExecutionPolicy Bypass -File menubar/windows/build.ps1",
+    "menubar:install:windows": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"& './menubar/windows/build.ps1'; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; $d = Join-Path $env:LOCALAPPDATA 'Programs\\Spent'; New-Item -ItemType Directory -Force -Path $d | Out-Null; Copy-Item -Force 'menubar/windows/build/Spent.exe' (Join-Path $d 'Spent.exe')\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.95.2",
@@ -30,9 +34,10 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "^12.38.0",
-    "israeli-bank-scrapers": "6.12.2",
+    "israeli-bank-scrapers": "6.13.3",
     "lucide-react": "^1.14.0",
     "next": "16.2.6",
+    "next-intl": "^4.12.0",
     "next-themes": "^0.4.6",
     "patch-package": "8.0.1",
     "react": "19.2.4",

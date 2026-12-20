@@ -26,6 +26,8 @@ export interface Transaction {
   categorySource: "ai" | "user" | null;
   aiConfidence: number | null;
   provider: string;
+  credentialId: number | null;
+  accountLabel: string | null;
   syncRunId: number;
   kind: "expense" | "income" | "transfer";
   needsReview: boolean;
@@ -36,6 +38,7 @@ export interface Transaction {
 export interface TransactionWithCategory extends Transaction {
   categoryName: string | null;
   categoryColor: string | null;
+  isExcluded: boolean;
 }
 
 export type CategoryKind = "expense" | "income";
@@ -236,8 +239,29 @@ export interface HomePayload {
   errors: HomeSectionError[];
 }
 
+export type SyncKind = "manual" | "scheduled";
+
+export interface ActivitySnapshot {
+  sync: {
+    active: boolean;
+    since: string | null;
+    kind: SyncKind | null;
+    stale: boolean;
+  };
+  scheduler: {
+    armed: boolean;
+    nextRunAt: string | null;
+  };
+  ollama: {
+    running: boolean;
+    spawnedBySpent: boolean;
+  };
+}
+
 export interface Integration {
+  id: number;
   provider: string;
+  label: string;
   createdAt: string;
   updatedAt: string;
   lastSyncAt: string | null;
@@ -254,16 +278,22 @@ export interface SetupStatus {
   hasAIProvider: boolean;
 }
 
+/** "openai" is any local server with an OpenAI-style API (Strata, LM Studio, llama.cpp, vLLM). */
+export type AIProviderId = "claude" | "ollama" | "openai" | "none";
+
 export interface AppSettings {
   monthsToSync: number;
-  aiProvider: "claude" | "ollama" | "none";
+  aiProvider: AIProviderId;
   ollamaUrl: string;
   ollamaModel: string;
+  openaiUrl: string;
+  openaiModel: string;
   showBrowser: boolean;
   paydayDay: number;
   monthlyTarget: number | null;
   autoSyncEnabled: boolean;
   autoSyncTime: string;
+  language: "en" | "he";
 }
 
 export type BankProvider =
@@ -476,10 +506,10 @@ export const BANK_PROVIDERS: BankProviderInfo[] = [
       { key: "password", label: "Password", type: "password" },
       {
         key: "num",
-        label: "Account Number",
+        label: "Identifier Code",
         type: "text",
-        placeholder: "Your Discount account number",
-        numeric: true,
+        placeholder: "Your קוד מזהה",
+        hint: "The 'קוד מזהה' you set up for Discount online banking. May contain letters and numbers, not the same as your account number.",
       },
     ],
     enabled: true,
@@ -503,10 +533,10 @@ export const BANK_PROVIDERS: BankProviderInfo[] = [
       { key: "password", label: "Password", type: "password" },
       {
         key: "num",
-        label: "Account Number",
+        label: "Identifier Code",
         type: "text",
-        placeholder: "Your Mercantile account number",
-        numeric: true,
+        placeholder: "Your קוד מזהה",
+        hint: "The 'קוד מזהה' you set up for Mercantile online banking. May contain letters and numbers, not the same as your account number.",
       },
     ],
     enabled: true,
@@ -699,3 +729,10 @@ export const BANK_PROVIDERS: BankProviderInfo[] = [
     supportsProgrammaticTwoFactor: true,
   },
 ];
+
+export interface ExcludedMerchant {
+  id: number;
+  provider: string;
+  merchantKey: string;
+  createdAt: string;
+}
