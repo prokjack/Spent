@@ -3,6 +3,8 @@ import "server-only";
 import type { AIProvider } from "./types";
 import { ClaudeProvider } from "./providers/claude";
 import { OllamaProvider } from "./providers/ollama";
+import { OpenAICompatibleProvider } from "./providers/openai-compatible";
+import { DEFAULT_OPENAI_COMPATIBLE_URL } from "./openai-compatible";
 import { getSetting } from "../db/queries/settings";
 import { decrypt } from "../lib/encryption";
 
@@ -29,6 +31,13 @@ export function createAIProvider(): AIProvider | null {
     const url = getSetting("ai_ollama_url") ?? "http://localhost:11434";
     const model = getSetting("ai_ollama_model") ?? "llama3.1";
     return new OllamaProvider(url, model);
+  }
+
+  if (provider === "openai") {
+    const url = getSetting("ai_openai_url") ?? DEFAULT_OPENAI_COMPATIBLE_URL;
+    const model = getSetting("ai_openai_model");
+    if (!model) return null;
+    return new OpenAICompatibleProvider(url, model);
   }
 
   return null;

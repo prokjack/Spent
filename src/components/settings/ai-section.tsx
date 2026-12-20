@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { RECOMMENDED_OLLAMA_MODELS, type AppSettings } from "@/lib/types";
 import { getSettings, saveAIConfig } from "@/lib/api";
 import { OllamaModelStatus } from "./ollama-model-status";
+import { LocalServerConfig } from "./local-server-config";
 import { SectionShell, SettingCard } from "./section-shell";
 import { toast } from "sonner";
 
@@ -71,6 +72,8 @@ function AIForm({ settings }: { settings: AppSettings }) {
   const [apiKey, setApiKey] = useState("");
   const [ollamaUrl, setOllamaUrl] = useState(settings.ollamaUrl);
   const [ollamaModel, setOllamaModel] = useState(settings.ollamaModel);
+  const [openaiUrl, setOpenaiUrl] = useState(settings.openaiUrl);
+  const [openaiModel, setOpenaiModel] = useState(settings.openaiModel);
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -79,6 +82,8 @@ function AIForm({ settings }: { settings: AppSettings }) {
         apiKey: provider === "claude" && apiKey ? apiKey : undefined,
         ollamaUrl: provider === "ollama" ? ollamaUrl : undefined,
         ollamaModel: provider === "ollama" ? ollamaModel : undefined,
+        openaiUrl: provider === "openai" ? openaiUrl : undefined,
+        openaiModel: provider === "openai" ? openaiModel : undefined,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["settings"] });
@@ -93,7 +98,7 @@ function AIForm({ settings }: { settings: AppSettings }) {
         title={t("providerCardTitle")}
         description={t("providerCardDescription")}
       >
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           {(
             [
               {
@@ -105,6 +110,11 @@ function AIForm({ settings }: { settings: AppSettings }) {
                 id: "ollama" as const,
                 title: t("providerOllamaTitle"),
                 desc: t("providerOllamaDesc"),
+              },
+              {
+                id: "openai" as const,
+                title: t("providerLocalServerTitle"),
+                desc: t("providerLocalServerDesc"),
               },
               {
                 id: "none" as const,
@@ -206,10 +216,27 @@ function AIForm({ settings }: { settings: AppSettings }) {
         </SettingCard>
       )}
 
+      {provider === "openai" && (
+        <SettingCard
+          title={t("localServerCardTitle")}
+          description={t("localServerCardDescription")}
+        >
+          <LocalServerConfig
+            url={openaiUrl}
+            setUrl={setOpenaiUrl}
+            model={openaiModel}
+            setModel={setOpenaiModel}
+          />
+        </SettingCard>
+      )}
+
       <div className="flex justify-end">
         <Button
           onClick={() => mutation.mutate()}
-          disabled={mutation.isPending}
+          disabled={
+            mutation.isPending ||
+            (provider === "openai" && !openaiModel.trim())
+          }
         >
           {mutation.isPending ? tCommon("saving") : t("saveAiSettings")}
         </Button>

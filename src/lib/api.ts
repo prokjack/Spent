@@ -11,6 +11,7 @@ import type {
   Workspace,
   HomePayload,
   ActivitySnapshot,
+  AIProviderId,
 } from "./types";
 import { getActiveWorkspaceIdSync } from "./workspace-store";
 
@@ -133,10 +134,12 @@ export function testBankConnection(
 }
 
 export function saveAIConfig(config: {
-  provider: "claude" | "ollama" | "none";
+  provider: AIProviderId;
   apiKey?: string;
   ollamaUrl?: string;
   ollamaModel?: string;
+  openaiUrl?: string;
+  openaiModel?: string;
 }) {
   return fetchJSON<{ success: boolean }>("/api/setup/ai", {
     method: "POST",
@@ -613,6 +616,13 @@ export function listOllamaModels(url?: string) {
   const qs = url ? `?url=${encodeURIComponent(url)}` : "";
   return fetchJSON<{ models: string[]; error?: string }>(
     `/api/ai/ollama/models${qs}`
+  );
+}
+
+export function listOpenAICompatibleModels(url?: string) {
+  const qs = url ? `?url=${encodeURIComponent(url)}` : "";
+  return fetchJSON<{ models: string[]; error?: string }>(
+    `/api/ai/openai/models${qs}`
   );
 }
 

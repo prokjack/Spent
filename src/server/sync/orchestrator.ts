@@ -35,10 +35,16 @@ import {
 } from "@/server/scrapers/one-zero";
 import { createAIProvider } from "@/server/ai/factory";
 import { ensureOllamaRunning } from "@/server/ai/ollama-manager";
+import { listOpenAICompatibleModels } from "@/server/ai/openai-compatible";
 import { toLocalISODate } from "@/server/lib/date-utils";
 import { listAllWorkspaceIds } from "@/server/lib/workspace-context";
 import { getWorkspace } from "@/server/db/queries/workspaces";
-import { BANK_PROVIDERS, type BankProvider, type SyncKind } from "@/lib/types";
+import {
+  BANK_PROVIDERS,
+  type AppSettings,
+  type BankProvider,
+  type SyncKind,
+} from "@/lib/types";
 import {
   cancelOtpRequest,
   registerOtpRequest,
@@ -76,8 +82,18 @@ export interface WorkspaceSummary {
   aiWarning: string | null;
 }
 
-export function friendlyAIError(err: unknown, modelName: string): string {
+export function friendlyAIError(err: unknown, settings: AppSettings): string {
   const msg = err instanceof Error ? err.message : String(err);
+  if (settings.aiProvider === "openai") {
+    if (/ECONNREFUSED|fetch failed/i.test(msg)) {
+      return `Local model server is not reachable at ${settings.openaiUrl}. Make sure it's running.`;
+    }
+    if (/404/.test(msg)) {
+      return `Local model server doesn't know the model "${settings.openaiModel}". Pick it again in Settings → AI.`;
+    }
+    return `AI categorization failed: ${msg}`;
+  }
+  const modelName = settings.ollamaModel;
   if (/model.*not found|pull.*model|404/i.test(msg)) {
     return `Ollama model "${modelName}" is not installed. Run: ollama pull ${modelName}`;
   }
@@ -434,6 +450,13 @@ export async function syncWorkspace(
         console.error("[sync]", aiWarning);
       }
     }
+    if (settings.aiProvider === "openai") {
+      const status = await listOpenAICompatibleModels(settings.openaiUrl);
+      if (!status.ok) {
+        aiWarning = `${status.error}. Start it and sync again to categorize.`;
+        console.error("[sync]", aiWarning);
+      }
+    }
 
     if (!aiWarning) {
       send("stage", {
@@ -541,7 +564,7 @@ export async function syncWorkspace(
               err
             );
             if (!aiWarning) {
-              aiWarning = friendlyAIError(err, settings.ollamaModel);
+              aiWarning = friendlyAIError(err, settings);
             }
           }
         }

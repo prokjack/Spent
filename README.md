@@ -190,12 +190,12 @@ Don't see your bank? Adding a scraper is a small wrapper around `israeli-bank-sc
 
 ## AI providers
 
-| | **Claude** (Anthropic) | **Ollama** (local) | **None** |
-|---|---|---|---|
-| Cost | ~₪0.004 per sync | Free | Free |
-| Accuracy | Best | Good (depends on model) | Manual |
-| Network | `api.anthropic.com` | `localhost:11434` | Offline |
-| Setup | API key | Install Ollama + pull a model | Nothing |
+| | **Claude** (Anthropic) | **Ollama** (local) | **Local server** (OpenAI-compatible) | **None** |
+|---|---|---|---|---|
+| Cost | ~₪0.004 per sync | Free | Free | Free |
+| Accuracy | Best | Good (depends on model) | Good (depends on model) | Manual |
+| Network | `api.anthropic.com` | `localhost:11434` | Your server, e.g. `localhost:8080` | Offline |
+| Setup | API key | Install Ollama + pull a model | Run Strata, LM Studio, llama.cpp or vLLM | Nothing |
 
 Default model when Claude is selected: `claude-haiku-4-5` (cheap, fast, accurate for categorization). For Ollama, `llama3.2:3b` is the recommended default.
 
