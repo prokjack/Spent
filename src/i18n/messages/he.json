@@ -190,6 +190,11 @@
     "excludeToast": "הוחרג מהסכומים",
     "excludeMerchantToast": "‘{merchant}’ יוחרג מעכשיו",
     "includeToast": "הוחזר לסכומים",
+    "cardBill": "חיוב כרטיס",
+    "cardBillTooltip": "תשלום חיוב {card} ••{last4} מתאריך {date} ({count, plural, one {עסקה אחת} other {# עסקאות}}). העסקאות האלה כבר נספרות בכרטיס, לכן השורה מוסתרת מהסכומים.",
+    "cardBillShownTooltip": "תשלום חיוב {card} ••{last4} מתאריך {date} ({count, plural, one {עסקה אחת} other {# עסקאות}}). בחרתם לספור אותו בכל זאת, כך שההוצאות האלה נספרות פעמיים.",
+    "cardBillSuspected": "חיוב כרטיס?",
+    "cardBillSuspectedTooltip": "נראה כמו חיוב כרטיס אשראי, אבל אין דף חיוב מסונכרן שמסתכם בסכום הזה. השורה עדיין נספרת בסכומים. אם הכרטיס מחובר ל-Spent, ייתכן שההיסטוריה שלו מתחילה אחרי החיוב הזה, או שאפשר להחריג אותה.",
     "paginationRange": "{from} עד {to} מתוך {total}",
     "previous": "הקודם",
     "next": "הבא"
@@ -325,7 +330,17 @@
       "runsInIsraelTime": "רץ לפי שעון ישראל. כבוי כברירת מחדל כדי למנוע התחברויות בנקאיות מפתיעות.",
       "timeOfDay": "שעת היום",
       "timeOfDayHint": "פורמט 24 שעות, אזור Asia/Jerusalem. רוב הבנקים מעדכנים תנועות בלילה, אז שעות הבוקר עובדות טוב.",
-      "failedToSave": "השמירה נכשלה"
+      "failedToSave": "השמירה נכשלה",
+      "cardBillsTitle": "חיובי כרטיסי אשראי",
+      "cardBillsDescription": "הבנק משלם את החיוב החודשי של כל כרטיס בשורה אחת, כך שאותן הוצאות היו נספרות פעמיים: פעם לכל עסקה בכרטיס, ופעם נוספת כחיוב בבנק.",
+      "cardBillsToggle": "הסתר חיובי כרטיס שכבר מכוסים על ידי כרטיס מחובר",
+      "cardBillsHint": "חיוב בבנק מוסתר רק כשהוא שווה בדיוק, עד האגורה, לסכום העסקאות שחויבו בכרטיס. אפשר להחזיר כל אחד מהם.",
+      "cardBillsHiddenCount": "{count, plural, =0 {עדיין לא הוסתרו חיובי כרטיס} one {חיוב כרטיס אחד הוסתר} other {# חיובי כרטיס הוסתרו}}",
+      "cardBillsSuspectedCount": "{count, plural, one {שורת בנק אחת נראית כמו חיוב כרטיס אבל אין לה דף חיוב תואם} other {# שורות בנק נראות כמו חיובי כרטיס אבל אין להן דף חיוב תואם}}",
+      "cardBillsCheckNow": "בדוק עכשיו",
+      "cardBillsChecking": "בודק...",
+      "cardBillsFound": "{count, plural, one {הוסתר חיוב כרטיס אחד} other {הוסתרו # חיובי כרטיס}}",
+      "cardBillsNoneNew": "לא נמצאו חיובי כרטיס חדשים"
     },
     "appearance": {
       "title": "מראה",

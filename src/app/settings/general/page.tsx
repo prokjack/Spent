@@ -17,7 +17,13 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SectionShell, SettingCard } from "@/components/settings/section-shell";
 import { WorkspaceNameCard } from "@/components/settings/workspace-controls";
-import { getSettings, getSummary, updateSettings } from "@/lib/api";
+import {
+  getCardSettlementCounts,
+  getSettings,
+  getSummary,
+  reconcileCardSettlements,
+  updateSettings,
+} from "@/lib/api";
 import { formatCurrency } from "@/lib/formatters";
 import type { Locale } from "@/i18n/routing";
 
@@ -62,6 +68,7 @@ export default function GeneralSettingsPage() {
             initialMonths={settings.monthsToSync}
             initialPayday={settings.paydayDay}
           />
+          <CardBillsCard enabled={settings.hideCardSettlements} />
           <AutoSyncCard
             key={`auto:${settings.autoSyncEnabled}:${settings.autoSyncTime}`}
             initialEnabled={settings.autoSyncEnabled}
@@ -316,6 +323,98 @@ function AutoSyncCard({
           {mutation.isPending ? tCommon("saving") : tCommon("saveChanges")}
         </Button>
       </div>
+    </SettingCard>
+  );
+}
+
+function CardBillsCard({ enabled }: { enabled: boolean }) {
+  const t = useTranslations("settings.general");
+  const queryClient = useQueryClient();
+
+  const { data: counts } = useQuery({
+    queryKey: ["card-settlements"],
+    queryFn: getCardSettlementCounts,
+  });
+
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ["settings"] });
+    queryClient.invalidateQueries({ queryKey: ["card-settlements"] });
+    queryClient.invalidateQueries({ queryKey: ["transactions"] });
+    queryClient.invalidateQueries({ queryKey: ["transactions-summary"] });
+    queryClient.invalidateQueries({ queryKey: ["summary"] });
+    queryClient.invalidateQueries({ queryKey: ["home"] });
+    queryClient.invalidateQueries({ queryKey: ["categories"] });
+  };
+
+  const toggle = useMutation({
+    mutationFn: (next: boolean) => updateSettings({ hideCardSettlements: next }),
+    onSuccess: invalidate,
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : t("failedToSave"));
+    },
+  });
+
+  const check = useMutation({
+    mutationFn: reconcileCardSettlements,
+    onSuccess: (result) => {
+      invalidate();
+      toast.success(
+        result.matched > 0
+          ? t("cardBillsFound", { count: result.matched })
+          : t("cardBillsNoneNew"),
+      );
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : t("failedToSave"));
+    },
+  });
+
+  return (
+    <SettingCard
+      title={t("cardBillsTitle")}
+      description={t("cardBillsDescription")}
+    >
+      <div className="flex items-center justify-between gap-4">
+        <div className="space-y-1">
+          <Label htmlFor="card-bills-toggle" className="text-sm font-medium">
+            {t("cardBillsToggle")}
+          </Label>
+          <p className="text-[11px] text-muted-foreground">
+            {t("cardBillsHint")}
+          </p>
+        </div>
+        <Switch
+          id="card-bills-toggle"
+          checked={enabled}
+          disabled={toggle.isPending}
+          onCheckedChange={(next) => toggle.mutate(next)}
+        />
+      </div>
+      {enabled && (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5 text-xs text-muted-foreground">
+            {counts && (
+              <>
+                <p className="tabular-nums">
+                  {t("cardBillsHiddenCount", { count: counts.hidden })}
+                </p>
+                {counts.suspected > 0 && (
+                  <p className="tabular-nums">
+                    {t("cardBillsSuspectedCount", { count: counts.suspected })}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+          <Button
+            variant="outline"
+            onClick={() => check.mutate()}
+            disabled={check.isPending}
+          >
+            {check.isPending ? t("cardBillsChecking") : t("cardBillsCheckNow")}
+          </Button>
+        </div>
+      )}
     </SettingCard>
   );
 }

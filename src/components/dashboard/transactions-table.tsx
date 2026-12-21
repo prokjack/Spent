@@ -37,6 +37,7 @@ import {
   Tags,
   EyeOff,
   Eye,
+  CreditCard,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { formatCurrency, formatDate } from "@/lib/formatters";
@@ -533,6 +534,22 @@ export function TransactionsTable({
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <div className="font-medium">{txn.description}</div>
+                          {txn.settlement && (
+                            <CardBillBadge
+                              txn={txn}
+                              cardName={
+                                txn.settlement.cardProvider
+                                  ? translateProviderName(
+                                      txn.settlement.cardProvider,
+                                      BANK_PROVIDERS.find(
+                                        (b) => b.id === txn.settlement?.cardProvider,
+                                      )?.name ?? txn.settlement.cardProvider,
+                                      tBanks,
+                                    )
+                                  : ""
+                              }
+                            />
+                          )}
                           {txn.needsReview && (
                             <span
                               className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium"
@@ -728,5 +745,53 @@ export function TransactionsTable({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function CardBillBadge({
+  txn,
+  cardName,
+}: {
+  txn: TransactionWithCategory;
+  cardName: string;
+}) {
+  const t = useTranslations("transactions");
+  const settlement = txn.settlement;
+  if (!settlement) return null;
+
+  if (settlement.status === "matched") {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+        title={t(txn.isExcluded ? "cardBillTooltip" : "cardBillShownTooltip", {
+          card: cardName,
+          last4: settlement.cardAccount ?? "",
+          date: settlement.statementDate
+            ? formatDate(`${settlement.statementDate}T12:00:00`)
+            : "",
+          count: settlement.chargeCount ?? 0,
+        })}
+      >
+        <CreditCard className="h-3 w-3" />
+        {t("cardBill")}
+      </span>
+    );
+  }
+
+  // Once the user hides it themselves the hint has done its job.
+  if (txn.isExcluded) return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+      style={{
+        backgroundColor:
+          "color-mix(in oklch, var(--status-heads-up) 18%, transparent)",
+        color: "var(--status-heads-up)",
+      }}
+      title={t("cardBillSuspectedTooltip")}
+    >
+      <CreditCard className="h-3 w-3" />
+      {t("cardBillSuspected")}
+    </span>
   );
 }

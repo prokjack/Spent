@@ -28,7 +28,8 @@ export function deleteGlobalSetting(key: string): void {
 }
 
 // Per-workspace settings live in `workspace_settings`.
-// Currently: months_to_sync, payday_day, scraper_show_browser.
+// Currently: months_to_sync, payday_day, scraper_show_browser,
+// hide_card_settlements.
 export function getWorkspaceSetting(
   workspaceId: number,
   key: string
@@ -83,6 +84,8 @@ export function getAppSettings(workspaceId: number): AppSettings {
     autoSyncTime:
       storedTime && AUTO_SYNC_TIME_RE.test(storedTime) ? storedTime : "06:00",
     language: storedLang === "he" ? "he" : "en",
+    hideCardSettlements:
+      getWorkspaceSetting(workspaceId, "hide_card_settlements") !== "false",
   };
 }
 
@@ -132,6 +135,13 @@ export function updateAppSettings(
       } else {
         setWorkspaceSetting(workspaceId, "monthly_target", String(Math.round(t)));
       }
+    }
+    if (settings.hideCardSettlements !== undefined) {
+      setWorkspaceSetting(
+        workspaceId,
+        "hide_card_settlements",
+        settings.hideCardSettlements ? "true" : "false"
+      );
     }
     if (settings.autoSyncEnabled !== undefined) {
       setGlobalSetting(

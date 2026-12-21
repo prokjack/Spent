@@ -39,6 +39,19 @@ export interface TransactionWithCategory extends Transaction {
   categoryName: string | null;
   categoryColor: string | null;
   isExcluded: boolean;
+  settlement: CardSettlementInfo | null;
+}
+
+/**
+ * A bank line that pays a credit card bill. "matched" means the card's own
+ * charges are synced and add up to it, so it is hidden from totals.
+ */
+export interface CardSettlementInfo {
+  status: "matched" | "suspected";
+  cardProvider: string | null;
+  cardAccount: string | null;
+  statementDate: string | null;
+  chargeCount: number | null;
 }
 
 export type CategoryKind = "expense" | "income";
@@ -294,6 +307,7 @@ export interface AppSettings {
   autoSyncEnabled: boolean;
   autoSyncTime: string;
   language: "en" | "he";
+  hideCardSettlements: boolean;
 }
 
 export type BankProvider =

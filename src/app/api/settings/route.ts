@@ -4,6 +4,10 @@ import {
   updateAppSettings,
 } from "@/server/db/queries/settings";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
+import {
+  clearCardSettlements,
+  reconcileCardSettlements,
+} from "@/server/lib/card-settlements";
 import { LOCALE_COOKIE } from "@/i18n/routing";
 
 export async function GET(request: Request) {
@@ -16,6 +20,11 @@ export async function PUT(request: Request) {
   const body = await request.json();
   try {
     const updated = updateAppSettings(workspaceId, body);
+    if (body.hideCardSettlements === true) {
+      reconcileCardSettlements(workspaceId);
+    } else if (body.hideCardSettlements === false) {
+      clearCardSettlements(workspaceId);
+    }
     if (body.autoSyncEnabled !== undefined || body.autoSyncTime !== undefined) {
       const { reschedule } = await import("@/server/sync/scheduler");
       reschedule();
