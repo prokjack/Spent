@@ -10,9 +10,8 @@
 **Local-only personal finance for Israeli bank accounts.**
 Encrypted. AI-categorized. Yours.
 
-[![Website](https://img.shields.io/badge/%F0%9F%8C%90%20Website-1F4D33?style=for-the-badge&labelColor=1F4D33)](https://prokjack.github.io/Spent/)
-[![Docs](https://img.shields.io/badge/%F0%9F%93%96%20Docs-1F4D33?style=for-the-badge&labelColor=1F4D33)](https://prokjack.github.io/Spent/getting-started)
-[![Install](https://img.shields.io/badge/%E2%AC%87%20Install-28C75B?style=for-the-badge&labelColor=28C75B)](https://prokjack.github.io/Spent/install/mac)
+[![Docs](https://img.shields.io/badge/%F0%9F%93%96%20Docs-1F4D33?style=for-the-badge&labelColor=1F4D33)](website/src/content/docs)
+[![Install](https://img.shields.io/badge/%E2%AC%87%20Install-28C75B?style=for-the-badge&labelColor=28C75B)](#install)
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs&logoColor=white&style=flat-square)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white&style=flat-square)](https://react.dev/)
@@ -222,7 +221,7 @@ Run network-free regression scenarios with `node --test tests/one-zero-sync.test
 
 ## Install
 
-> Prefer a screenshot-by-screenshot walkthrough? The [step-by-step install guides](https://prokjack.github.io/Spent/getting-started/) on the docs site cover macOS and Windows separately, with build-tool setup and tray-app gotchas spelled out.
+> Prefer a slower walkthrough? There are step-by-step guides for [macOS](website/src/content/docs/install/mac.mdx), [Windows](website/src/content/docs/install/windows.mdx), and [Linux](website/src/content/docs/install/linux.mdx).
 
 ```bash
 git clone https://github.com/prokjack/Spent.git
@@ -347,15 +346,15 @@ spent/
 │   ├── mac/                  Swift MenuBarExtra app
 │   └── windows/              C# WinForms NotifyIcon app
 ├── scripts/service/          LaunchAgent / systemd / Task Scheduler installer
-├── website/                  Astro + Starlight docs site (auto-deploys to GitHub Pages)
-├── .github/workflows/        CI — docs site deploy
+├── website/                  Astro + Starlight docs site (not currently published)
+├── .github/workflows/        Docs site deploy (turned off)
 ├── Spent.sln                 Visual Studio solution for the Windows menubar project
 └── data/                     SQLite + encryption key (gitignored)
 ```
 
 ## Troubleshooting
 
-> The [Troubleshooting docs](https://prokjack.github.io/Spent/troubleshooting/) cover Defender, Gatekeeper, Cloudflare bot challenges, and bank-specific quirks in more depth.
+> The [troubleshooting guide](website/src/content/docs/troubleshooting.mdx) covers install, sync, dashboard, and data problems in more depth.
 
 - **Port 41234 in use** → `lsof -nP -iTCP:41234 -sTCP:LISTEN` (Unix) or `netstat -ano | findstr :41234` (Windows). Kill the offender and re-run install.
 - **Gatekeeper blocks `Spent.app`** → right-click → Open → Open. One-time.
