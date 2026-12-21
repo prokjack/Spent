@@ -26,6 +26,7 @@ import {
   incrementMerchantHits,
 } from "@/server/lib/merchant-memory";
 import { applyMerchantRulesToSyncRun } from "@/server/db/queries/excluded-merchants";
+import { reconcileCardSettlements } from "@/server/lib/card-settlements";
 import { getAllCategories } from "@/server/db/queries/categories";
 import { getRecentCorrections } from "@/server/db/queries/category-corrections";
 import { scrapeBank } from "@/server/scrapers";
@@ -424,6 +425,16 @@ export async function syncWorkspace(
         errorMessage: message,
       });
     }
+  }
+
+  // Before categorizing, so hidden card bill lines never reach the AI.
+  try {
+    const { matched } = reconcileCardSettlements(workspaceId);
+    if (matched > 0) {
+      console.log(`[sync] hid ${matched} credit card bill line(s) already covered by card accounts`);
+    }
+  } catch (err) {
+    console.error("[sync] card bill matching failed:", err);
   }
 
   const totalAdded = results.reduce((s, r) => s + r.added, 0);

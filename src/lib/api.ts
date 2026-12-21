@@ -253,6 +253,22 @@ export function setTransactionExcluded(
   });
 }
 
+export interface CardSettlementCounts {
+  hidden: number;
+  suspected: number;
+}
+
+export function getCardSettlementCounts() {
+  return fetchJSON<CardSettlementCounts>("/api/card-settlements");
+}
+
+export function reconcileCardSettlements() {
+  return fetchJSON<CardSettlementCounts & { matched: number }>(
+    "/api/card-settlements",
+    { method: "POST" },
+  );
+}
+
 export interface ExcludedMerchantRule {
   id: number;
   provider: string;

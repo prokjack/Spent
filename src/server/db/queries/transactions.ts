@@ -569,6 +569,11 @@ interface TransactionRow {
   kind: string;
   needs_review: number;
   is_excluded: number;
+  settlement_status: "matched" | "suspected" | null;
+  settlement_card_provider: string | null;
+  settlement_card_account: string | null;
+  settlement_statement_date: string | null;
+  settlement_charge_count: number | null;
   created_at: string;
   updated_at: string;
   category_name?: string | null;
@@ -604,6 +609,15 @@ function mapTransactionRow(row: unknown): TransactionWithCategory {
     kind: r.kind as "expense" | "income" | "transfer",
     needsReview: r.needs_review === 1,
     isExcluded: r.is_excluded === 1,
+    settlement: r.settlement_status
+      ? {
+          status: r.settlement_status,
+          cardProvider: r.settlement_card_provider,
+          cardAccount: r.settlement_card_account,
+          statementDate: r.settlement_statement_date,
+          chargeCount: r.settlement_charge_count,
+        }
+      : null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     categoryName: r.category_name ?? null,
