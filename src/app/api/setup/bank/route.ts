@@ -60,8 +60,16 @@ export async function POST(request: Request) {
     }
   }
 
-  if (existing?.otpLongTermToken && !merged.otpLongTermToken) {
-    merged.otpLongTermToken = existing.otpLongTermToken;
+  // Only the server can supply a saved sign-in identity, and it must belong
+  // to the same account. Password-only updates retain it for session login.
+  delete merged.idToken;
+  delete merged.otpLongTermToken;
+  if (
+    existing?.idToken &&
+    merged.email === existing.email &&
+    merged.phoneNumber === existing.phoneNumber
+  ) {
+    merged.idToken = existing.idToken;
   }
 
   const label =

@@ -1,25 +1,10 @@
 import "server-only";
 
-import { CompanyTypes, createScraper } from "israeli-bank-scrapers";
+import { CompanyTypes, OneZeroScraper, type ScraperScrapingResult } from "israeli-bank-scrapers";
 import type { ScrapeResult, ScrapedTransaction } from "./types";
 
-/**
- * OneZero is the only scraper in israeli-bank-scrapers that actually implements
- * programmatic 2FA. The library exposes triggerTwoFactorAuth and
- * getLongTermTwoFactorToken on the base interface but only OneZero's concrete
- * class wires them up.
- *
- * Note: scraper.scrape() does NOT surface the persistent OTP token (it's
- * generated inside login() but dropped before returning). To capture the token
- * we run the two-step explicit flow ourselves:
- *
- *   1. triggerTwoFactorAuth(phoneNumber)   -> sends the SMS
- *   2. await user-supplied OTP via the bridge
- *   3. getLongTermTwoFactorToken(otpCode)  -> returns the long-term token
- *   4. scrape({ ..., otpLongTermToken })   -> actually fetches data
- *
- * The caller persists the token so subsequent syncs skip steps 1-3.
- */
+// OTP is used only for the immediate login. The scraper publishes a reusable
+// sign-in identity after session creation, including if later data retrieval fails.
 
 export interface OneZeroFirstSyncOptions {
   email: string;
@@ -32,32 +17,59 @@ export interface OneZeroFirstSyncOptions {
   onOtpSubmitted?: () => void;
 }
 
-export interface OneZeroSubsequentSyncOptions {
+export interface OneZeroIdTokenSyncOptions {
   email: string;
   password: string;
-  otpLongTermToken: string;
+  idToken: string;
   startDate: Date;
 }
 
-export interface OneZeroFirstSyncResult extends ScrapeResult {
-  otpLongTermToken?: string;
+export interface OneZeroScrapeResult extends ScrapeResult {
+  idToken?: string;
+  errorCode?: "SESSION_REJECTED" | "REQUEST_FAILED";
 }
 
 const SCRAPER_TIMEOUT_MS = 60000;
 
-function buildScraper(startDate: Date) {
-  return createScraper({
-    companyId: CompanyTypes.oneZero,
-    startDate,
-    combineInstallments: false,
-    showBrowser: false,
-    timeout: SCRAPER_TIMEOUT_MS,
-  });
+
+function requestFailure(
+  scraper: OneZeroScraper,
+  savedIdentity = false
+): OneZeroScrapeResult {
+  const failure = scraper.lastRequestError;
+  const mediaType = failure?.contentType?.split(";")[0].trim().toLowerCase();
+  const jsonResponse =
+    mediaType === "application/json" || Boolean(mediaType?.endsWith("+json"));
+  const rejected =
+    savedIdentity &&
+    failure?.endpoint === "/v1/sessions/token" &&
+    failure.kind === "http" &&
+    failure.status === 401 &&
+    jsonResponse;
+  const credentialsRejected =
+    failure?.endpoint === "/v1/getIdToken" &&
+    failure.kind === "http" &&
+    failure.status === 401 &&
+    jsonResponse;
+  const bankCode = failure?.bankCode ? `, ${failure.bankCode}` : "";
+  return {
+    success: false,
+    accounts: [],
+    idToken: scraper.idToken,
+    errorCode: rejected ? "SESSION_REJECTED" : "REQUEST_FAILED",
+    errorMessage: rejected
+      ? "One Zero rejected the saved session identity. SMS verification is required."
+      : credentialsRejected
+        ? `One Zero accepted the SMS code, then rejected the saved email and password${bankCode}.`
+        : failure?.kind === "blocked"
+          ? `One Zero's firewall blocked the request at ${failure.endpoint} (HTTP ${failure.status ?? "unknown"}). The scraper no longer matches the One Zero app and needs an update.`
+          : failure
+          ? `One Zero request failed at ${failure.endpoint} (HTTP ${failure.status ?? "unknown"}, ${failure.contentType ?? "unknown"}${bankCode}).`
+          : "One Zero could not complete authentication or retrieve account data.",
+  };
 }
 
-function mapAccounts(
-  scrapeResult: Awaited<ReturnType<ReturnType<typeof buildScraper>["scrape"]>>
-): ScrapeResult["accounts"] {
+function mapAccounts(scrapeResult: ScraperScrapingResult): ScrapeResult["accounts"] {
   return (scrapeResult.accounts ?? []).map((account) => ({
     accountNumber: account.accountNumber,
     transactions: account.txns.map(
@@ -83,87 +95,75 @@ function mapAccounts(
 
 export async function scrapeOneZeroFirstTime(
   opts: OneZeroFirstSyncOptions
-): Promise<OneZeroFirstSyncResult> {
-  const scraper = buildScraper(opts.startDate);
-
-  const trigger = await scraper.triggerTwoFactorAuth(opts.phoneNumber);
-  if (!trigger.success) {
-    return {
-      success: false,
-      accounts: [],
-      errorMessage:
-        trigger.errorMessage ?? "Failed to send 2FA code to your phone.",
-    };
+): Promise<OneZeroScrapeResult> {
+  const scraper = new OneZeroScraper({
+    companyId: CompanyTypes.oneZero,
+    startDate: opts.startDate,
+    combineInstallments: false,
+    showBrowser: false,
+    timeout: SCRAPER_TIMEOUT_MS,
+  });
+  try {
+    const trigger = await scraper.triggerTwoFactorAuth(opts.phoneNumber);
+    if (!trigger.success) return requestFailure(scraper);
+  } catch {
+    return requestFailure(scraper);
   }
 
   let otpCode: string;
   try {
     otpCode = await opts.awaitOtp();
   } catch (err) {
+    const message = err instanceof Error ? err.message : "";
+    const bridgeMessages = [
+      "Timed out waiting for the one-time code. Try syncing again.",
+      "OTP request cancelled.",
+      "OTP request superseded",
+      "Sync stream closed by client.",
+    ];
     return {
       success: false,
       accounts: [],
-      errorMessage:
-        err instanceof Error ? err.message : "OTP entry was cancelled.",
+      errorCode: "REQUEST_FAILED",
+      errorMessage: bridgeMessages.includes(message) ? message : "OTP entry was cancelled.",
     };
   }
   opts.onOtpSubmitted?.();
 
-  const tokenResult = await scraper.getLongTermTwoFactorToken(otpCode);
-  if (!tokenResult.success) {
-    return {
-      success: false,
-      accounts: [],
-      errorMessage:
-        tokenResult.errorMessage ??
-        "The one-time code was rejected by One Zero.",
-    };
+  try {
+    const token = await scraper.getLongTermTwoFactorToken(otpCode);
+    if (!token.success) return requestFailure(scraper);
+    const result = await scraper.scrape({
+      email: opts.email,
+      password: opts.password,
+      otpLongTermToken: token.longTermTwoFactorAuthToken,
+    });
+    if (!result.success) return requestFailure(scraper);
+    return { success: true, accounts: mapAccounts(result), idToken: scraper.idToken };
+  } catch {
+    return requestFailure(scraper);
   }
-
-  const longTermToken = tokenResult.longTermTwoFactorAuthToken;
-
-  const scrapeResult = await scraper.scrape({
-    email: opts.email,
-    password: opts.password,
-    otpLongTermToken: longTermToken,
-  });
-
-  if (!scrapeResult.success) {
-    return {
-      success: false,
-      accounts: [],
-      errorMessage: scrapeResult.errorMessage ?? "Scrape failed after login.",
-      otpLongTermToken: longTermToken,
-    };
-  }
-
-  return {
-    success: true,
-    accounts: mapAccounts(scrapeResult),
-    otpLongTermToken: longTermToken,
-  };
 }
 
-export async function scrapeOneZeroWithToken(
-  opts: OneZeroSubsequentSyncOptions
-): Promise<ScrapeResult> {
-  const scraper = buildScraper(opts.startDate);
-  const scrapeResult = await scraper.scrape({
-    email: opts.email,
-    password: opts.password,
-    otpLongTermToken: opts.otpLongTermToken,
+export async function scrapeOneZeroWithIdToken(
+  opts: OneZeroIdTokenSyncOptions
+): Promise<OneZeroScrapeResult> {
+  const scraper = new OneZeroScraper({
+    companyId: CompanyTypes.oneZero,
+    startDate: opts.startDate,
+    combineInstallments: false,
+    showBrowser: false,
+    timeout: SCRAPER_TIMEOUT_MS,
   });
-
-  if (!scrapeResult.success) {
-    return {
-      success: false,
-      accounts: [],
-      errorMessage: scrapeResult.errorMessage ?? "Scrape failed.",
-    };
+  try {
+    const result = await scraper.scrape({
+      email: opts.email,
+      password: opts.password,
+      idToken: opts.idToken,
+    });
+    if (!result.success) return requestFailure(scraper, true);
+    return { success: true, accounts: mapAccounts(result), idToken: scraper.idToken };
+  } catch {
+    return requestFailure(scraper, true);
   }
-
-  return {
-    success: true,
-    accounts: mapAccounts(scrapeResult),
-  };
 }

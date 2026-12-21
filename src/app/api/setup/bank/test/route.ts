@@ -4,7 +4,7 @@ import {
   getRequiresManualTwoFactor,
 } from "@/server/db/queries/bank-credentials";
 import { scrapeBank } from "@/server/scrapers";
-import type { BankProvider } from "@/lib/types";
+import { BANK_PROVIDERS, type BankProvider } from "@/lib/types";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
 
 export async function POST(request: Request) {
@@ -23,9 +23,20 @@ export async function POST(request: Request) {
 
   if (!credentials) {
     return NextResponse.json(
-      { success: false, message: "No credentials found for this account" },
+      { status: "failed", message: "No credentials found for this account" },
       { status: 400 }
     );
+  }
+
+  const providerInfo = BANK_PROVIDERS.find((p) => p.id === body.provider);
+  if (providerInfo?.supportsProgrammaticTwoFactor) {
+    // A deep test would need the OTP bridge, which only exists inside an
+    // active SSE sync run.
+    return NextResponse.json({
+      status: "pending",
+      message:
+        "Authentication pending. Save, then run Sync & Categorize from the dashboard to verify the SMS code.",
+    });
   }
 
   const manualTwoFactor =
@@ -46,13 +57,13 @@ export async function POST(request: Request) {
 
   if (!result.success) {
     return NextResponse.json({
-      success: false,
+      status: "failed",
       message: result.errorMessage ?? "Connection test failed",
     });
   }
 
   return NextResponse.json({
-    success: true,
+    status: "verified",
     message: "Connection successful",
     accountsFound: result.accounts.length,
   });

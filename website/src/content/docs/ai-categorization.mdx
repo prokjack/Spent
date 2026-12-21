@@ -82,7 +82,7 @@ Already running a model with [Strata](https://stratallm.org/), LM Studio, llama.
 **Setup:**
 
 1. Start your model server. Strata listens on `http://localhost:8080/v1`, LM Studio on `http://localhost:1234/v1`.
-2. In *Settings → AI provider* (or the setup wizard), choose **Local server** and enter the URL.
+2. In *Settings → AI provider* (or the setup wizard), choose **Local server** and enter the URL. If your server requires an API key (Strata and vLLM can), paste it in the optional key field; it is stored encrypted like the Claude key.
 3. Pick the model from the list Spent reads off the server, then save.
 
 Reasoning models such as Qwen may think out loud before answering; Spent drops the `<think>` block and reads only the JSON answer.

@@ -48,7 +48,10 @@ export async function GET(
     });
   }
 
-  const { otpLongTermToken, ...userFacing } = credentials;
+  // Authentication tokens are server-owned. Expose only their presence.
+  const userFacing = { ...credentials };
+  delete userFacing.idToken;
+  delete userFacing.otpLongTermToken;
 
   return NextResponse.json({
     credentials: userFacing,
@@ -58,7 +61,7 @@ export async function GET(
       workspaceId,
       credentialId
     ),
-    hasTwoFactorToken: Boolean(otpLongTermToken),
+    hasTwoFactorToken: Boolean(credentials.idToken),
   });
 }
 
@@ -98,6 +101,7 @@ export async function PATCH(
     );
   }
   if (body.resetTwoFactorToken === true) {
+    updateCredentialField(workspaceId, credentialId, "idToken", null);
     updateCredentialField(
       workspaceId,
       credentialId,

@@ -5,7 +5,8 @@ import type { AppSettings } from "@/lib/types";
 
 // Global settings live in the `settings` table and apply to every workspace.
 // Currently: ai_provider, ai_ollama_url, ai_ollama_model, ai_openai_url,
-// ai_openai_model, plus the encrypted
+// ai_openai_model, the encrypted local-server key triple (ai_openai_key_*),
+// plus the encrypted
 // Claude API key triple (ai_api_key_encrypted/iv/auth_tag).
 export function getGlobalSetting(key: string): string | null {
   const row = getDb()
@@ -77,6 +78,7 @@ export function getAppSettings(workspaceId: number): AppSettings {
     ollamaModel: getGlobalSetting("ai_ollama_model") ?? "llama3.2:3b",
     openaiUrl: getGlobalSetting("ai_openai_url") ?? "http://localhost:8080/v1",
     openaiModel: getGlobalSetting("ai_openai_model") ?? "",
+    openaiHasKey: getGlobalSetting("ai_openai_key_encrypted") != null,
     showBrowser: getWorkspaceSetting(workspaceId, "scraper_show_browser") === "true",
     paydayDay: Number(getWorkspaceSetting(workspaceId, "payday_day") ?? "1"),
     monthlyTarget: Number.isFinite(target) && target > 0 ? target : null,

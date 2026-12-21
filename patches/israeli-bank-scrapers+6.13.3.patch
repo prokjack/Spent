@@ -1,0 +1,586 @@
+diff --git a/node_modules/israeli-bank-scrapers/lib/definitions.js b/node_modules/israeli-bank-scrapers/lib/definitions.js
+index e9fe28e..a8be7bd 100644
+--- a/node_modules/israeli-bank-scrapers/lib/definitions.js
++++ b/node_modules/israeli-bank-scrapers/lib/definitions.js
+@@ -91,7 +91,7 @@ const SCRAPERS = exports.SCRAPERS = {
+   },
+   [CompanyTypes.oneZero]: {
+     name: 'One Zero',
+-    loginFields: ['email', PASSWORD_FIELD, 'otpCodeRetriever', 'phoneNumber', 'otpLongTermToken']
++    loginFields: ['email', PASSWORD_FIELD, 'otpCodeRetriever', 'phoneNumber', 'otpLongTermToken', 'idToken']
+   },
+   [CompanyTypes.behatsdaa]: {
+     name: 'Behatsdaa',
+diff --git a/node_modules/israeli-bank-scrapers/lib/helpers/fetch.d.ts b/node_modules/israeli-bank-scrapers/lib/helpers/fetch.d.ts
+index 97ed4f7..06c5f1f 100644
+--- a/node_modules/israeli-bank-scrapers/lib/helpers/fetch.d.ts
++++ b/node_modules/israeli-bank-scrapers/lib/helpers/fetch.d.ts
+@@ -1,6 +1,24 @@
+ import { type Page } from 'puppeteer';
++export interface ClientCertificate {
++    cert: string;
++    key: string;
++    timeoutMs?: number;
++    /** Handshake options applied to the request, to match the client the server expects. */
++    tls?: Pick<import('node:tls').ConnectionOptions, 'ALPNProtocols' | 'ciphers' | 'ecdhCurve' | 'maxVersion' | 'minVersion' | 'requestOCSP' | 'secureOptions' | 'sigalgs'>;
++    /** Drop the connection unless this TLS version is negotiated. */
++    requiredProtocol?: import('node:tls').SecureVersion;
++}
++export declare class ClientCertificateRequestError extends Error {
++    endpoint: string;
++    status?: number;
++    contentType?: string;
++    kind: "http" | "blocked" | "non-json" | "network" | "timeout" | "invalid-response";
++    /** Safe bank error identifier, such as ErrorInvalidPassword. Never a message or payload. */
++    bankCode?: string;
++    constructor(endpoint: string, kind: ClientCertificateRequestError["kind"], status?: number, contentType?: string, bankCode?: string);
++}
+ export declare function fetchGet<TResult>(url: string, extraHeaders: Record<string, any>): Promise<TResult>;
+-export declare function fetchPost<TResult = any>(url: string, data: Record<string, any>, extraHeaders?: Record<string, any>): Promise<TResult>;
+-export declare function fetchGraphql<TResult>(url: string, query: string, variables?: Record<string, unknown>, extraHeaders?: Record<string, any>): Promise<TResult>;
++export declare function fetchPost<TResult = any>(url: string, data: Record<string, any>, extraHeaders?: Record<string, any>, clientCert?: ClientCertificate): Promise<TResult>;
++export declare function fetchGraphql<TResult>(url: string, query: string, variables?: Record<string, unknown>, extraHeaders?: Record<string, any>, clientCert?: ClientCertificate): Promise<TResult>;
+ export declare function fetchGetWithinPage<TResult>(page: Page, url: string, ignoreErrors?: boolean): Promise<TResult | null>;
+ export declare function fetchPostWithinPage<TResult>(page: Page, url: string, data: Record<string, any>, extraHeaders?: Record<string, any>, ignoreErrors?: boolean): Promise<TResult | null>;
+diff --git a/node_modules/israeli-bank-scrapers/lib/helpers/fetch.js b/node_modules/israeli-bank-scrapers/lib/helpers/fetch.js
+index 618bf63..7db7a6e 100644
+--- a/node_modules/israeli-bank-scrapers/lib/helpers/fetch.js
++++ b/node_modules/israeli-bank-scrapers/lib/helpers/fetch.js
+@@ -8,6 +8,134 @@ exports.fetchGetWithinPage = fetchGetWithinPage;
+ exports.fetchGraphql = fetchGraphql;
+ exports.fetchPost = fetchPost;
+ exports.fetchPostWithinPage = fetchPostWithinPage;
++const https = require('node:https');
++class ClientCertificateRequestError extends Error {
++  constructor(endpoint, kind, status, contentType, bankCode) {
++    super(`Client certificate request failed at ${endpoint} (${kind})`);
++    this.name = 'ClientCertificateRequestError';
++    this.endpoint = endpoint;
++    this.kind = kind;
++    this.status = status;
++    this.contentType = contentType;
++    this.bankCode = bankCode;
++  }
++}
++exports.ClientCertificateRequestError = ClientCertificateRequestError;
++function fetchWithClientCertificate(url, data, extraHeaders, clientCert) {
++  const endpoint = new URL(url).pathname;
++  return new Promise((resolve, reject) => {
++    let request;
++    let response;
++    let settled = false;
++    let status;
++    let contentType;
++    const fail = (kind, bankCode) => {
++      if (settled) return;
++      settled = true;
++      clearTimeout(deadline);
++      reject(new ClientCertificateRequestError(endpoint, kind, status, contentType, bankCode));
++      response?.destroy();
++      request?.destroy();
++    };
++    const deadline = setTimeout(() => fail('timeout'), clientCert.timeoutMs ?? 60000);
++    try {
++      const body = JSON.stringify(data);
++      request = https.request(url, {
++        method: 'POST',
++        headers: { ...getJsonHeaders(), ...extraHeaders, 'Content-Length': Buffer.byteLength(body, 'utf8') },
++        ...clientCert.tls,
++        cert: clientCert.cert,
++        key: clientCert.key
++      }, incoming => {
++        response = incoming;
++        status = incoming.statusCode;
++        const type = incoming.headers['content-type'];
++        contentType = typeof type === 'string' ? type.split(';', 1)[0].trim().toLowerCase() : undefined;
++        incoming.on('error', () => fail('network'));
++        incoming.on('aborted', () => fail('network'));
++        if (!status || status < 200 || status >= 300) {
++          if (!contentType || !/^(application\/json|[^/\s]+\/[^;\s]+\+json)$/.test(contentType)) {
++            fail(isEdgeBlock(status, incoming.headers) ? 'blocked' : 'http');
++            return;
++          }
++          let errorText = '';
++          incoming.setEncoding('utf8');
++          incoming.on('data', chunk => {
++            if (errorText.length < 8192) errorText += chunk;
++          });
++          incoming.on('end', () => {
++            let bankCode;
++            try {
++              const candidate = JSON.parse(errorText)?.errorResponse?.type;
++              if (typeof candidate === 'string' && /^Error[A-Za-z0-9]{1,48}$/.test(candidate)) bankCode = candidate;
++            } catch {
++              bankCode = undefined;
++            }
++            errorText = '';
++            fail('http', bankCode);
++          });
++          return;
++        }
++        if (!contentType || !/^(application\/json|[^/\s]+\/[^;\s]+\+json)$/.test(contentType)) {
++          fail('non-json');
++          return;
++        }
++        let text = '';
++        incoming.setEncoding('utf8');
++        incoming.on('data', chunk => { text += chunk; });
++        incoming.on('end', () => {
++          if (settled) return;
++          let result;
++          try {
++            result = JSON.parse(text);
++          } catch {
++            fail('non-json');
++            return;
++          }
++          settled = true;
++          clearTimeout(deadline);
++          resolve(result);
++        });
++        incoming.on('close', () => { if (!settled) fail('network'); });
++      });
++      if (clientCert.requiredProtocol) {
++        // The edge matches the app's TLS 1.3 handshake; a downgraded session would not.
++        request.once('socket', socket => {
++          const check = () => {
++            if (socket.getProtocol() !== clientCert.requiredProtocol) fail('network');
++          };
++          // A reused keep-alive socket has already finished its handshake.
++          if (socket.getProtocol?.()) check();
++          else socket.once('secureConnect', check);
++        });
++      }
++      request.on('error', () => fail('network'));
++      request.end(body);
++    } catch {
++      fail('network');
++    }
++  });
++}
++// A refusal by a CDN or WAF in front of the bank, before the bank's API sees the request.
++function isEdgeBlock(status, headers) {
++  if (headers['cf-mitigated']) return true;
++  const server = typeof headers.server === 'string' ? headers.server.toLowerCase() : '';
++  return (status === 403 || status === 429) && (server === 'cloudflare' || Boolean(headers['cf-ray']));
++}
++// Some bank pages navigate on their own (redirects after login, reloads), which destroys
++// the execution context of an in-flight page.evaluate. Wait for the new document and retry.
++const NAVIGATION_ERROR = /Execution context was destroyed|Cannot find context with specified id/i;
++async function evaluateSurvivingNavigation(page, retries, fn, ...args) {
++  for (let attempt = 0;; attempt++) {
++    try {
++      return await page.evaluate(fn, ...args);
++    } catch (e) {
++      if (attempt >= retries || !(e instanceof Error) || !NAVIGATION_ERROR.test(e.message)) throw e;
++      await new Promise(resolve => setTimeout(resolve, 1000));
++      await page.waitForFunction(() => document.readyState === 'complete', { timeout: 30000 }).catch(() => undefined);
++    }
++  }
++}
+ const JSON_CONTENT_TYPE = 'application/json';
+ function getJsonHeaders() {
+   return {
+@@ -35,7 +163,8 @@ async function fetchGet(url, extraHeaders) {
+   }
+   return fetchResult.json();
+ }
+-async function fetchPost(url, data, extraHeaders = {}) {
++async function fetchPost(url, data, extraHeaders = {}, clientCert) {
++  if (clientCert) return fetchWithClientCertificate(url, data, extraHeaders, clientCert);
+   const request = {
+     method: 'POST',
+     headers: {
+@@ -47,19 +176,22 @@ async function fetchPost(url, data, extraHeaders = {}) {
+   const result = await fetch(url, request);
+   return result.json();
+ }
+-async function fetchGraphql(url, query, variables = {}, extraHeaders = {}) {
++async function fetchGraphql(url, query, variables = {}, extraHeaders = {}, clientCert) {
+   const result = await fetchPost(url, {
+     operationName: null,
+     query,
+     variables
+-  }, extraHeaders);
++  }, extraHeaders, clientCert);
++  if (clientCert && (!result || typeof result !== 'object' || result.errors?.length || !result.data || typeof result.data !== 'object')) {
++    throw new ClientCertificateRequestError(new URL(url).pathname, 'invalid-response');
++  }
+   if (result.errors?.length) {
+     throw new Error(result.errors[0].message);
+   }
+   return result.data;
+ }
+ async function fetchGetWithinPage(page, url, ignoreErrors = false) {
+-  const [result, status] = await page.evaluate(async innerUrl => {
++  const [result, status] = await evaluateSurvivingNavigation(page, 2, async innerUrl => {
+     let response;
+     try {
+       response = await fetch(innerUrl, {
+@@ -88,7 +220,7 @@ async function fetchGetWithinPage(page, url, ignoreErrors = false) {
+   return null;
+ }
+ async function fetchPostWithinPage(page, url, data, extraHeaders = {}, ignoreErrors = false) {
+-  const [resultText, status] = await page.evaluate(async (innerUrl, innerData, innerExtraHeaders) => {
++  const [resultText, status] = await evaluateSurvivingNavigation(page, 1, async (innerUrl, innerData, innerExtraHeaders) => {
+     const response = await fetch(innerUrl, {
+       method: 'POST',
+       body: JSON.stringify(innerData),
+diff --git a/node_modules/israeli-bank-scrapers/lib/scrapers/interface.d.ts b/node_modules/israeli-bank-scrapers/lib/scrapers/interface.d.ts
+index 7981117..3c26ed2 100644
+--- a/node_modules/israeli-bank-scrapers/lib/scrapers/interface.d.ts
++++ b/node_modules/israeli-bank-scrapers/lib/scrapers/interface.d.ts
+@@ -31,6 +31,8 @@ export type ScraperCredentials = {
+     phoneNumber: string;
+ } | {
+     otpLongTermToken: string;
++} | {
++    idToken: string;
+ }));
+ export type OptInFeatures = 'isracard-amex:skipAdditionalTransactionInformation' | 'mizrahi:pendingIfNoIdentifier' | 'mizrahi:pendingIfHasGenericDescription' | 'mizrahi:pendingIfTodayTransaction' | 'mizrahi:compositeTransactionIdentifier';
+ export interface FutureDebit {
+diff --git a/node_modules/israeli-bank-scrapers/lib/scrapers/one-zero-client-cert.d.ts b/node_modules/israeli-bank-scrapers/lib/scrapers/one-zero-client-cert.d.ts
+new file mode 100644
+index 0000000..af802d7
+--- /dev/null
++++ b/node_modules/israeli-bank-scrapers/lib/scrapers/one-zero-client-cert.d.ts
+@@ -0,0 +1,5 @@
++// Source: https://github.com/hadaromer/israeli-bank-scrapers/blob/bf03db56fe49c4065fa526b04f14baabc1ad9085/src/scrapers/one-zero-client-cert.ts
++export declare const ONE_ZERO_CLIENT_CERT: {
++    cert: string;
++    key: string;
++};
+diff --git a/node_modules/israeli-bank-scrapers/lib/scrapers/one-zero-client-cert.js b/node_modules/israeli-bank-scrapers/lib/scrapers/one-zero-client-cert.js
+new file mode 100644
+index 0000000..3523da1
+--- /dev/null
++++ b/node_modules/israeli-bank-scrapers/lib/scrapers/one-zero-client-cert.js
+@@ -0,0 +1,62 @@
++// Source: https://github.com/sergienko4/israeli-bank-scrapers/blob/eab649b/src/Scrapers/Pipeline/Strategy/Fetch/Mtls/OneZeroClientCertData.ts
++"use strict";
++// Client certificate bundled in the OneZero Android app (res/raw/mtls_cert.pem, res/raw/mtls_key.key).
++// Valid 2026-10-05 to 2027-10-05. It rotates about once a year; re-extract from a newer APK then.
++exports.ONE_ZERO_CLIENT_CERT = {
++  cert: `
++-----BEGIN CERTIFICATE-----
++MIIESzCCAzOgAwIBAgIUYob1w8zjYT/cdR1wxlrBrqHN8P4wDQYJKoZIhvcNAQEL
++BQAwgagxCzAJBgNVBAYTAlVTMRMwEQYDVQQIEwpDYWxpZm9ybmlhMRYwFAYDVQQH
++Ew1TYW4gRnJhbmNpc2NvMRkwFwYDVQQKExBDbG91ZGZsYXJlLCBJbmMuMRswGQYD
++VQQLExJ3d3cuY2xvdWRmbGFyZS5jb20xNDAyBgNVBAMTK01hbmFnZWQgQ0EgYzY0
++MmM5MjRkNmM1M2IyY2QwZTQwMTYyM2VmMzc0ZTgwHhcNMjYxMDA1MTYyNTAwWhcN
++MjcxMDA1MTYyNTAwWjBYMQswCQYDVQQGEwJJTDERMA8GA1UECBMIVGVsIEF2aXYx
++ETAPBgNVBAcTCFRlbCBBdml2MREwDwYDVQQKEwhPbmUgWmVybzEQMA4GA1UEAxMH
++T25lWmVybzCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMuzYvChmkLG
++hv1EhfYESr/U7n6htbtg7IosWh2YRyt/7L7Fg4IQRnMn95ww1K4GgMQMhRUJfjp4
++PrHc5uHxkNHN/izD53YmPx0MzCVdkqAArU/EF8AEwePwr4Za6ZGD+pfM4f06+ICd
++Wfd3y/l2UcNFVgyTQpSJ1WzX1jdCiPsi6/67uBVh8dqWPtgIfeJMcI3jEp7i2o/1
++T0VX3ZkJjhMS0xhJ5/X4y6UVDmS5TW12VBSPM69vG0HAMqRi3ujWGLHx6gzhFPkD
++3TSrzOIAycTh8tehZhgJT0j6nFfalWb1IU770m13kYIyQXywZWqTvRN/uI0JqK4o
++CvLKqYygAcsCAwEAAaOBuzCBuDATBgNVHSUEDDAKBggrBgEFBQcDAjAMBgNVHRMB
++Af8EAjAAMB0GA1UdDgQWBBTU9O+I+O+Wo6nh1s62NFEctBDBsjAfBgNVHSMEGDAW
++gBRb2bm+RbDKax55a6XU8NEsj6csZTBTBgNVHR8ETDBKMEigRqBEhkJodHRwOi8v
++Y3JsLmNsb3VkZmxhcmUuY29tLzk1OWJiMDg1LWFhYzQtNGZmNS1hY2ViLWQ0MjAy
++MmE2N2ZkYS5jcmwwDQYJKoZIhvcNAQELBQADggEBAB6i9CfhZH55hVG4yAd7F3mh
+++ZhHAqVDVFA/E1fcA0vLRfIEHshaPET/0Lk7V1oWZZxpk76KUiSrypQIAWcj6aHM
++HyxT0HvU7sEQR5zy4KC4bjdPjg8KouDXVmWvEopMegf1Qh958kIXrRYbspHqJ0sd
++8AUbplw8qq02HL0Rza+yKiO9vE0X3n8bb/n3ye+o2ewgFVpJKZqmbeka6izyfZbW
++XN7MUsK+CYvOTPTtrXHCjzlEkrH4Hx5J2LrGKmgpUGS6B1qaZSl7VNenvG5YrISk
++c6SmvqFUb+u2T5m5fj9K/66LJuQTjDjD1NpNPuCE/dnUawIFDNdt/7YVU6fHAjg=
++-----END CERTIFICATE-----
++`,
++  key: `
++-----BEGIN RSA PRIVATE KEY-----
++MIIEowIBAAKCAQEAy7Ni8KGaQsaG/USF9gRKv9TufqG1u2DsiixaHZhHK3/svsWD
++ghBGcyf3nDDUrgaAxAyFFQl+Ong+sdzm4fGQ0c3+LMPndiY/HQzMJV2SoACtT8QX
++wATB4/CvhlrpkYP6l8zh/Tr4gJ1Z93fL+XZRw0VWDJNClInVbNfWN0KI+yLr/ru4
++FWHx2pY+2Ah94kxwjeMSnuLaj/VPRVfdmQmOExLTGEnn9fjLpRUOZLlNbXZUFI8z
++r28bQcAypGLe6NYYsfHqDOEU+QPdNKvM4gDJxOHy16FmGAlPSPqcV9qVZvUhTvvS
++bXeRgjJBfLBlapO9E3+4jQmorigK8sqpjKABywIDAQABAoIBAFKrd3SMSWRfWOqR
++tEJfhIytGKuo6m3lDKqZDGulYQDs9oKH+3K+MzFKH6oygSYtenXWVO5wP1vwcBVU
++Pxmkpa8YSFcXnKjtJcEe7/0cKEUqcSwFu9PQunXNORcwb0mAxCN2YaMZmz/rXFdc
++NZqFI/K5gY4x95v8AnOddxFPPfOZgt7bM/EivZE38+PcG2rEhAtZ3JGjlfQbEfJW
++Be7lzo0Pgc8kh4iRB5aRauLMpNemyvTv/jrtZPAl3iCCzstp43sJ8ZI8F7y7rO0a
++FH87gT+zDSKxbMzYplYwSkU6ypjrptzvvq8Z1ec6a2cI/3SYVozqzanhDzRH+HyB
++gSek6F0CgYEA/G4UiljQ6ufj3Zbe8MyC/RyXBYCWOU/u8W77kv3Q2GHoCk4bZZ0L
++zRQuH4ropM2idfeqPtK1F3KaQK6V3qKypibDAbQ1e9qQrTacIpDwzbGc93pU3c3q
++NczFUTcXPPgdGxPmA2B32keejXGyuzPtYREI1C7/3q8b+f/Ac7WtFUcCgYEAzpTh
++6/iDi6DpzKWaiTFpRT538li0+mFXab6Mc8D6WtpY05ySDb1wS/MmG154inAGH5Mp
++Xn85RJDGh71+0IW70QNu9yrG4po33MqjxzK6tmS0EexKqkq7r7QdEph2nexWKCJG
++mzAp282V5/mQ2tGTRFMvgzYQSPwa4tYd8KAGAV0CgYAqjMerllMI9bOkO3Uy89Y0
++oigWxlkMKhwl2EZRvbUBdGdvrUDS/QjrNbacnIagmQUEi43H7y6VWD0GICelEpm4
++hhoi5GSLjwkKGYVyEip1EbZaxOUfSkFrdivgh7/ECDKnyM/hy9YIFkB0qTCue49M
++6FkrowyAVdYKawDewEX/qwKBgDxUKGIkMi5dsMmN90JnhqmtI5RHqZqRQNjlx9iq
++G7LanyQ1TkXq89eKS6+keCldq7we2u740n2elgvgIB+/XmkcypQuDuTwSq4VE51B
++yFspr5ioW+m9Z3BZdkAO/F0EPuj7kYkSmLbTJBsZu97bY1mJvY9hA4J89VEXXKj/
++4qEVAoGBAK09MWQm6gvLBJbVxRLJgaoD051oaHk46rc2cdmeLJx5+3xyIgHUn22c
++LIS0+fdLmHItsZnL380MJtg3ydLJdJVJk61tv4UGQnUgMHyQgtLQ1/dApWaMBrH7
++aN8cNZ8RrBcPyf20koUolJn2DBmubA2qGKNKl5x2KQxoLXQ+Qmxp
++-----END RSA PRIVATE KEY-----
++`,
++};
+diff --git a/node_modules/israeli-bank-scrapers/lib/scrapers/one-zero.d.ts b/node_modules/israeli-bank-scrapers/lib/scrapers/one-zero.d.ts
+index f7e5216..82db1d5 100644
+--- a/node_modules/israeli-bank-scrapers/lib/scrapers/one-zero.d.ts
++++ b/node_modules/israeli-bank-scrapers/lib/scrapers/one-zero.d.ts
+@@ -1,5 +1,6 @@
+ import { BaseScraper } from './base-scraper';
+ import { type ScraperGetLongTermTwoFactorTokenResult, type ScraperLoginResult, type ScraperScrapingResult, type ScraperTwoFactorAuthTriggerResult } from './interface';
++import { ClientCertificateRequestError } from '../helpers/fetch';
+ export type Category = {
+     categoryId: number;
+     dataSource: string;
+@@ -17,10 +18,18 @@ type ScraperSpecificCredentials = {
+     phoneNumber: string;
+ } | {
+     otpLongTermToken: string;
++} | {
++    idToken: string;
+ });
+ export default class OneZeroScraper extends BaseScraper<ScraperSpecificCredentials> {
+     private otpContext?;
+     private accessToken?;
++    idToken?: string;
++    lastRequestError?: ClientCertificateRequestError;
++    private requestPost;
++    private requestGraphql;
++    private invalidResponse;
++    private responseToken;
+     triggerTwoFactorAuth(phoneNumber: string): Promise<ScraperTwoFactorAuthTriggerResult>;
+     getLongTermTwoFactorToken(otpCode: string): Promise<ScraperGetLongTermTwoFactorTokenResult>;
+     private resolveOtpToken;
+diff --git a/node_modules/israeli-bank-scrapers/lib/scrapers/one-zero.js b/node_modules/israeli-bank-scrapers/lib/scrapers/one-zero.js
+index 1bf8d21..f2f4d27 100644
+--- a/node_modules/israeli-bank-scrapers/lib/scrapers/one-zero.js
++++ b/node_modules/israeli-bank-scrapers/lib/scrapers/one-zero.js
+@@ -12,56 +12,102 @@ var _transactions2 = require("../transactions");
+ var _baseScraper = require("./base-scraper");
+ var _errors = require("./errors");
+ var _oneZeroQueries = require("./one-zero-queries");
++var _oneZeroClientCert = require("./one-zero-client-cert");
++// OneZero's Cloudflare edge admits only the Android app: its client certificate,
++// its OkHttp TLS ClientHello and its User-Agent, all together. Missing any one
++// returns a 403 block page. Handshake values follow sergienko4/israeli-bank-scrapers
++// (TlsClientProfiles.ts, JA4 t13d1513h1_8daaf6152771_eca864cca44a, needs OpenSSL 3.5+).
++const SSL_OP_TLSEXT_PADDING = 0x10;
++const ANDROID_11_OKHTTP_TLS = {
++  ciphers: ['@SECLEVEL=0', 'TLS_AES_128_GCM_SHA256', 'TLS_AES_256_GCM_SHA384', 'TLS_CHACHA20_POLY1305_SHA256',
++    'ECDHE-ECDSA-AES128-GCM-SHA256', 'ECDHE-ECDSA-AES256-GCM-SHA384', 'ECDHE-ECDSA-CHACHA20-POLY1305',
++    'ECDHE-RSA-AES128-GCM-SHA256', 'ECDHE-RSA-AES256-GCM-SHA384', 'ECDHE-RSA-CHACHA20-POLY1305',
++    'ECDHE-RSA-AES128-SHA', 'ECDHE-RSA-AES256-SHA', 'AES128-GCM-SHA256', 'AES256-GCM-SHA384',
++    'AES128-SHA', 'AES256-SHA'].join(':'),
++  sigalgs: ['ecdsa_secp256r1_sha256', 'rsa_pss_rsae_sha256', 'rsa_pkcs1_sha256', 'ecdsa_secp384r1_sha384',
++    'rsa_pss_rsae_sha384', 'rsa_pkcs1_sha384', 'rsa_pss_rsae_sha512', 'rsa_pkcs1_sha512', 'rsa_pkcs1_sha1'].join(':'),
++  ecdhCurve: 'X25519:P-256:P-384',
++  minVersion: 'TLSv1.2',
++  maxVersion: 'TLSv1.3',
++  ALPNProtocols: ['http/1.1'],
++  requestOCSP: true,
++  secureOptions: SSL_OP_TLSEXT_PADDING | require('node:crypto').constants.SSL_OP_NO_ENCRYPT_THEN_MAC
++};
++const ONE_ZERO_USER_AGENT = 'ONEZEROIL/4.7.0(564) Lokalize/0 (Android 11 ; Pixel 3) MTLS';
++const CLIENT_CERTIFICATE = {
++  ..._oneZeroClientCert.ONE_ZERO_CLIENT_CERT,
++  timeoutMs: 60000,
++  tls: ANDROID_11_OKHTTP_TLS,
++  // The ClientHello still offers 1.2 to keep the fingerprint, but SHA-1 handshake signatures are only safe under 1.3.
++  requiredProtocol: 'TLSv1.3'
++};
+ function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }
+ const HEBREW_WORDS_REGEX = /[\u0590-\u05FF][\u0590-\u05FF"'\-_ /\\]*[\u0590-\u05FF]/g;
+ const debug = (0, _debug.getDebug)('one-zero');
+-const IDENTITY_SERVER_URL = 'https://identity.tfd-bank.com/v1/';
++const IDENTITY_SERVER_URL = 'https://identity.tfd-bank.com/v1';
+ const GRAPHQL_API_URL = 'https://mobile.tfd-bank.com/mobile-graph/graphql';
+ class OneZeroScraper extends _baseScraper.BaseScraper {
++  async requestPost(url, data, headers = {}) {
++    try {
++      return await (0, _fetch.fetchPost)(url, data, { 'User-Agent': ONE_ZERO_USER_AGENT, ...headers }, CLIENT_CERTIFICATE);
++    } catch (error) {
++      if (error instanceof _fetch.ClientCertificateRequestError) this.lastRequestError = error;
++      throw error;
++    }
++  }
++  async requestGraphql(url, query, variables = {}, headers = {}) {
++    try {
++      return await (0, _fetch.fetchGraphql)(url, query, variables, { 'User-Agent': ONE_ZERO_USER_AGENT, ...headers }, CLIENT_CERTIFICATE);
++    } catch (error) {
++      if (error instanceof _fetch.ClientCertificateRequestError) this.lastRequestError = error;
++      throw error;
++    }
++  }
++  invalidResponse(url) {
++    const error = new _fetch.ClientCertificateRequestError(new URL(url).pathname, 'invalid-response');
++    this.lastRequestError = error;
++    throw error;
++  }
++  responseToken(response, field, url) {
++    const value = response?.resultData?.[field];
++    if (typeof value !== 'string' || !value.trim()) this.invalidResponse(url);
++    return value;
++  }
+   async triggerTwoFactorAuth(phoneNumber) {
++    this.lastRequestError = undefined;
++    this.otpContext = undefined;
+     if (!phoneNumber.startsWith('+')) {
+       return (0, _errors.createGenericError)('A full international phone number starting with + and a three digit country code is required');
+     }
+     debug('Fetching device token');
+-    const deviceTokenResponse = await (0, _fetch.fetchPost)(`${IDENTITY_SERVER_URL}/devices/token`, {
++    const deviceTokenResponse = await this.requestPost(`${IDENTITY_SERVER_URL}/devices/token`, {
+       extClientId: 'mobile',
+       os: 'Android'
+     });
+-    const {
+-      resultData: {
+-        deviceToken
+-      }
+-    } = deviceTokenResponse;
+-    debug(`Sending OTP to phone number ${phoneNumber}`);
+-    const otpPrepareResponse = await (0, _fetch.fetchPost)(`${IDENTITY_SERVER_URL}/otp/prepare`, {
++    const deviceToken = this.responseToken(deviceTokenResponse, 'deviceToken', `${IDENTITY_SERVER_URL}/devices/token`);
++    debug('Sending OTP');
++    const otpPrepareResponse = await this.requestPost(`${IDENTITY_SERVER_URL}/otp/prepare`, {
+       factorValue: phoneNumber,
+       deviceToken,
+       otpChannel: 'SMS_OTP'
+     });
+-    const {
+-      resultData: {
+-        otpContext
+-      }
+-    } = otpPrepareResponse;
++    const otpContext = this.responseToken(otpPrepareResponse, 'otpContext', `${IDENTITY_SERVER_URL}/otp/prepare`);
+     this.otpContext = otpContext;
+     return {
+       success: true
+     };
+   }
+   async getLongTermTwoFactorToken(otpCode) {
++    this.lastRequestError = undefined;
+     if (!this.otpContext) {
+       return (0, _errors.createGenericError)('triggerOtp was not called before calling getPermenantOtpToken()');
+     }
+     debug('Requesting OTP token');
+-    const otpVerifyResponse = await (0, _fetch.fetchPost)(`${IDENTITY_SERVER_URL}/otp/verify`, {
++    const otpVerifyResponse = await this.requestPost(`${IDENTITY_SERVER_URL}/otp/verify`, {
+       otpContext: this.otpContext,
+       otpCode
+     });
+-    const {
+-      resultData: {
+-        otpToken
+-      }
+-    } = otpVerifyResponse;
++    const otpToken = this.responseToken(otpVerifyResponse, 'otpToken', `${IDENTITY_SERVER_URL}/otp/verify`);
+     return {
+       success: true,
+       longTermTwoFactorAuthToken: otpToken
+@@ -69,7 +115,7 @@ class OneZeroScraper extends _baseScraper.BaseScraper {
+   }
+   async resolveOtpToken(credentials) {
+     if ('otpLongTermToken' in credentials) {
+-      if (!credentials.otpLongTermToken) {
++      if (typeof credentials.otpLongTermToken !== 'string' || !credentials.otpLongTermToken.trim()) {
+         return (0, _errors.createGenericError)('Invalid otpLongTermToken');
+       }
+       return {
+@@ -103,37 +149,35 @@ class OneZeroScraper extends _baseScraper.BaseScraper {
+     };
+   }
+   async login(credentials) {
+-    const otpTokenResult = await this.resolveOtpToken(credentials);
+-    if (!otpTokenResult.success) {
+-      return otpTokenResult;
+-    }
+-    debug('Requesting id token');
+-    const getIdTokenResponse = await (0, _fetch.fetchPost)(`${IDENTITY_SERVER_URL}/getIdToken`, {
+-      otpSmsToken: otpTokenResult.longTermTwoFactorAuthToken,
+-      email: credentials.email,
+-      pass: credentials.password,
+-      pinCode: ''
+-    });
+-    const {
+-      resultData: {
+-        idToken
++    this.lastRequestError = undefined;
++    this.idToken = undefined;
++    this.accessToken = undefined;
++    let idToken;
++    if ('idToken' in credentials) {
++      if (typeof credentials.idToken !== 'string' || !credentials.idToken.trim()) {
++        this.invalidResponse(`${IDENTITY_SERVER_URL}/sessions/token`);
+       }
+-    } = getIdTokenResponse;
++      idToken = credentials.idToken;
++    } else {
++      const otpTokenResult = await this.resolveOtpToken(credentials);
++      if (!otpTokenResult.success) return otpTokenResult;
++      debug('Requesting id token');
++      const getIdTokenResponse = await this.requestPost(`${IDENTITY_SERVER_URL}/getIdToken`, {
++        otpSmsToken: otpTokenResult.longTermTwoFactorAuthToken,
++        email: credentials.email,
++        pass: credentials.password,
++        pinCode: ''
++      });
++      idToken = this.responseToken(getIdTokenResponse, 'idToken', `${IDENTITY_SERVER_URL}/getIdToken`);
++    }
+     debug('Requesting session token');
+-    const getSessionTokenResponse = await (0, _fetch.fetchPost)(`${IDENTITY_SERVER_URL}/sessions/token`, {
++    const getSessionTokenResponse = await this.requestPost(`${IDENTITY_SERVER_URL}/sessions/token`, {
+       idToken,
+       pass: credentials.password
+     });
+-    const {
+-      resultData: {
+-        accessToken
+-      }
+-    } = getSessionTokenResponse;
+-    this.accessToken = accessToken;
+-    return {
+-      success: true,
+-      persistentOtpToken: otpTokenResult.longTermTwoFactorAuthToken
+-    };
++    this.accessToken = this.responseToken(getSessionTokenResponse, 'accessToken', `${IDENTITY_SERVER_URL}/sessions/token`);
++    this.idToken = idToken;
++    return { success: true };
+   }
+   async fetchPortfolioMovements(portfolio, startDate) {
+     // TODO: Find out if we need the other accounts, there seems to always be one
+@@ -142,12 +186,7 @@ class OneZeroScraper extends _baseScraper.BaseScraper {
+     const movements = [];
+     while (!movements.length || new Date(movements[0].movementTimestamp) >= startDate) {
+       debug(`Fetching transactions for account ${portfolio.portfolioNum}...`);
+-      const {
+-        movements: {
+-          movements: newMovements,
+-          pagination
+-        }
+-      } = await (0, _fetch.fetchGraphql)(GRAPHQL_API_URL, _oneZeroQueries.GET_MOVEMENTS, {
++      const movementResult = await this.requestGraphql(GRAPHQL_API_URL, _oneZeroQueries.GET_MOVEMENTS, {
+         portfolioId: portfolio.portfolioId,
+         accountId: account.accountId,
+         language: 'HEBREW',
+@@ -158,6 +197,11 @@ class OneZeroScraper extends _baseScraper.BaseScraper {
+       }, {
+         authorization: `Bearer ${this.accessToken}`
+       });
++      if (!Array.isArray(movementResult?.movements?.movements) ||
++          !movementResult.movements.pagination || typeof movementResult.movements.pagination.hasMore !== 'boolean') {
++        this.invalidResponse(GRAPHQL_API_URL);
++      }
++      const { movements: { movements: newMovements, pagination } } = movementResult;
+       movements.unshift(...newMovements);
+       cursor = pagination.cursor;
+       if (!pagination.hasMore) {
+@@ -229,9 +273,10 @@ class OneZeroScraper extends _baseScraper.BaseScraper {
+     const startDate = this.options.startDate || defaultStartMoment.toDate();
+     const startMoment = _moment.default.max(defaultStartMoment, (0, _moment.default)(startDate));
+     debug('Fetching account list');
+-    const result = await (0, _fetch.fetchGraphql)(GRAPHQL_API_URL, _oneZeroQueries.GET_CUSTOMER, {}, {
++    const result = await this.requestGraphql(GRAPHQL_API_URL, _oneZeroQueries.GET_CUSTOMER, {}, {
+       authorization: `Bearer ${this.accessToken}`
+     });
++    if (!Array.isArray(result.customer)) this.invalidResponse(GRAPHQL_API_URL);
+     const portfolios = result.customer.flatMap(customer => customer.portfolios || []);
+     return {
+       success: true,

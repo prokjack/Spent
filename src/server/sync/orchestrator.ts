@@ -32,7 +32,7 @@ import { getRecentCorrections } from "@/server/db/queries/category-corrections";
 import { scrapeBank } from "@/server/scrapers";
 import {
   scrapeOneZeroFirstTime,
-  scrapeOneZeroWithToken,
+  scrapeOneZeroWithIdToken,
 } from "@/server/scrapers/one-zero";
 import { createAIProvider } from "@/server/ai/factory";
 import { ensureOllamaRunning } from "@/server/ai/ollama-manager";
@@ -139,14 +139,22 @@ async function runScrapeForProvider(args: RunScrapeArgs): Promise<ScrapeResult> 
   } = args;
 
   if (supportsProgrammaticTwoFactor(provider)) {
-    const existingToken = credentials.otpLongTermToken;
+    const existingToken = credentials.idToken;
     if (existingToken) {
-      return scrapeOneZeroWithToken({
+      const tokenResult = await scrapeOneZeroWithIdToken({
         email: credentials.email,
         password: credentials.password,
-        otpLongTermToken: existingToken,
+        idToken: existingToken,
         startDate,
       });
+      if (tokenResult.idToken) {
+        updateCredentialField(workspaceId, credentialId, "idToken", tokenResult.idToken);
+        updateCredentialField(workspaceId, credentialId, "otpLongTermToken", null);
+      }
+      if (tokenResult.success || tokenResult.errorCode !== "SESSION_REJECTED") {
+        return tokenResult;
+      }
+      // Retain the previous identity until SMS recovery creates a new session.
     }
 
     if (!credentials.email || !credentials.password) {
@@ -191,13 +199,9 @@ async function runScrapeForProvider(args: RunScrapeArgs): Promise<ScrapeResult> 
       },
     });
 
-    if (result.otpLongTermToken) {
-      updateCredentialField(
-        workspaceId,
-        credentialId,
-        "otpLongTermToken",
-        result.otpLongTermToken
-      );
+    if (result.idToken) {
+      updateCredentialField(workspaceId, credentialId, "idToken", result.idToken);
+      updateCredentialField(workspaceId, credentialId, "otpLongTermToken", null);
     }
 
     return result;

@@ -21,6 +21,7 @@ import {
   saveBankCredentials,
   testBankConnection,
   updateIntegrationSettings,
+  type BankConnectionTestResult,
 } from "@/lib/api";
 import { TwoFactorSection } from "@/components/setup/two-factor-section";
 import { Trash2, AlertTriangle, Loader2 } from "lucide-react";
@@ -158,10 +159,7 @@ function CredentialsForm({
   const [requiresManualTwoFactor, setRequiresManualTwoFactor] = useState(false);
   const [hasTwoFactorToken, setHasTwoFactorToken] = useState(false);
   const [resetPending, setResetPending] = useState(false);
-  const [result, setResult] = useState<{
-    success: boolean;
-    message: string;
-  } | null>(null);
+  const [result, setResult] = useState<BankConnectionTestResult | null>(null);
 
   useEffect(() => {
     setSavedCredentialId(credentialId);
@@ -234,7 +232,7 @@ function CredentialsForm({
       setResult(res);
     } catch (err) {
       setResult({
-        success: false,
+        status: "failed",
         message: parseApiError(err, "Connection test failed."),
       });
     } finally {
@@ -257,7 +255,7 @@ function CredentialsForm({
       onSaved();
     } catch (err) {
       setResult({
-        success: false,
+        status: "failed",
         message: parseApiError(err, "Failed to save credentials."),
       });
     } finally {
@@ -363,9 +361,11 @@ function CredentialsForm({
       {result && (
         <div
           className={`rounded-md p-3 text-sm ${
-            result.success
+            result.status === "verified"
               ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-              : "bg-destructive/10 text-destructive"
+              : result.status === "pending"
+                ? "bg-muted text-muted-foreground"
+                : "bg-destructive/10 text-destructive"
           }`}
         >
           {result.message}

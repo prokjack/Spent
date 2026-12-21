@@ -87,7 +87,7 @@ export function getBankCredentialMeta(
   let hasToken = false;
   try {
     const creds = getBankCredentials(workspaceId, credentialId);
-    hasToken = Boolean(creds?.otpLongTermToken);
+    hasToken = Boolean(creds?.idToken);
   } catch {
     hasToken = false;
   }
@@ -285,7 +285,7 @@ export function listBankCredentials(workspaceId: number): BankCredentialMeta[] {
     let hasToken = false;
     try {
       const creds = getBankCredentials(workspaceId, r.id);
-      hasToken = Boolean(creds?.otpLongTermToken);
+      hasToken = Boolean(creds?.idToken);
     } catch {
       hasToken = false;
     }

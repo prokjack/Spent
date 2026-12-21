@@ -9,7 +9,10 @@ import type {
 } from "../types";
 import { buildCategorizationPrompt, SYSTEM_PROMPT } from "../prompts";
 import { parseCategorizationResponse } from "../parse";
-import { normalizeOpenAICompatibleUrl } from "../openai-compatible";
+import {
+  authHeaders,
+  normalizeOpenAICompatibleUrl,
+} from "../openai-compatible";
 
 /**
  * Talks to any local server that speaks the OpenAI chat completions API:
@@ -20,7 +23,8 @@ export class OpenAICompatibleProvider implements AIProvider {
 
   constructor(
     baseUrl: string,
-    private model: string
+    private model: string,
+    private apiKey: string | null = null
   ) {
     this.baseUrl = normalizeOpenAICompatibleUrl(baseUrl);
   }
@@ -43,7 +47,10 @@ export class OpenAICompatibleProvider implements AIProvider {
     // than Node's default header timeout.
     const response = await fetch(`${this.baseUrl}/chat/completions`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...authHeaders(this.apiKey),
+      },
       body: JSON.stringify({
         model: this.model,
         messages: [
