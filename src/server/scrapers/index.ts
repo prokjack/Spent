@@ -100,6 +100,17 @@ function classifyError(error: unknown): {
     };
   }
 
+  // The bank's page navigated (redirect or reload) while a request was in
+  // flight. The patched fetch helpers already retry once in place; a fresh
+  // attempt with a new browser usually gets through.
+  if (/Execution context was destroyed|Cannot find context with specified id/i.test(msg)) {
+    return {
+      retryable: true,
+      friendly:
+        "The bank's site reloaded in the middle of the sync. This is usually temporary. Try again in a minute; if it keeps happening, enable 'Show browser during sync' to see where it stops.",
+    };
+  }
+
   if (/Navigation timeout|TimeoutError/i.test(msg)) {
     return {
       retryable: true,
@@ -173,7 +184,15 @@ async function runScrape(
 
   if (!result.success) {
     const errorType = result.errorType ?? "GENERIC";
-    console.error(`[scraper] failed (${errorType}):`, result.errorMessage);
+    // The library reports thrown errors as GENERIC results. Rethrow the
+    // transient ones so scrapeBank retries them with a fresh browser.
+    if (result.errorMessage && classifyError(new Error(result.errorMessage)).retryable) {
+      throw new Error(result.errorMessage);
+    }
+    console.error(
+      `[scraper] failed (${errorType}):`,
+      result.errorMessage ? sanitizeError(new Error(result.errorMessage)) : ""
+    );
     const friendly = FRIENDLY_ERRORS[errorType];
     const detail = result.errorMessage
       ? sanitizeError(new Error(result.errorMessage))

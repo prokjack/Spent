@@ -39,10 +39,10 @@ index 97ed4f7..5c44d42 100644
  export declare function fetchGetWithinPage<TResult>(page: Page, url: string, ignoreErrors?: boolean): Promise<TResult | null>;
  export declare function fetchPostWithinPage<TResult>(page: Page, url: string, data: Record<string, any>, extraHeaders?: Record<string, any>, ignoreErrors?: boolean): Promise<TResult | null>;
 diff --git a/node_modules/israeli-bank-scrapers/lib/helpers/fetch.js b/node_modules/israeli-bank-scrapers/lib/helpers/fetch.js
-index 618bf63..22311a7 100644
+index 618bf63..1d24c35 100644
 --- a/node_modules/israeli-bank-scrapers/lib/helpers/fetch.js
 +++ b/node_modules/israeli-bank-scrapers/lib/helpers/fetch.js
-@@ -8,6 +8,102 @@ exports.fetchGetWithinPage = fetchGetWithinPage;
+@@ -8,6 +8,116 @@ exports.fetchGetWithinPage = fetchGetWithinPage;
  exports.fetchGraphql = fetchGraphql;
  exports.fetchPost = fetchPost;
  exports.fetchPostWithinPage = fetchPostWithinPage;
@@ -142,10 +142,24 @@ index 618bf63..22311a7 100644
 +    }
 +  });
 +}
++// Some bank pages navigate on their own (redirects after login, reloads), which destroys
++// the execution context of an in-flight page.evaluate. Wait for the new document and retry.
++const NAVIGATION_ERROR = /Execution context was destroyed|Cannot find context with specified id/i;
++async function evaluateSurvivingNavigation(page, retries, fn, ...args) {
++  for (let attempt = 0;; attempt++) {
++    try {
++      return await page.evaluate(fn, ...args);
++    } catch (e) {
++      if (attempt >= retries || !(e instanceof Error) || !NAVIGATION_ERROR.test(e.message)) throw e;
++      await new Promise(resolve => setTimeout(resolve, 1000));
++      await page.waitForFunction(() => document.readyState === 'complete', { timeout: 30000 }).catch(() => undefined);
++    }
++  }
++}
  const JSON_CONTENT_TYPE = 'application/json';
  function getJsonHeaders() {
    return {
-@@ -35,7 +131,8 @@ async function fetchGet(url, extraHeaders) {
+@@ -35,7 +145,8 @@ async function fetchGet(url, extraHeaders) {
    }
    return fetchResult.json();
  }
@@ -155,7 +169,7 @@ index 618bf63..22311a7 100644
    const request = {
      method: 'POST',
      headers: {
-@@ -47,12 +144,15 @@ async function fetchPost(url, data, extraHeaders = {}) {
+@@ -47,19 +158,22 @@ async function fetchPost(url, data, extraHeaders = {}) {
    const result = await fetch(url, request);
    return result.json();
  }
@@ -173,8 +187,25 @@ index 618bf63..22311a7 100644
    if (result.errors?.length) {
      throw new Error(result.errors[0].message);
    }
+   return result.data;
+ }
+ async function fetchGetWithinPage(page, url, ignoreErrors = false) {
+-  const [result, status] = await page.evaluate(async innerUrl => {
++  const [result, status] = await evaluateSurvivingNavigation(page, 2, async innerUrl => {
+     let response;
+     try {
+       response = await fetch(innerUrl, {
+@@ -88,7 +202,7 @@ async function fetchGetWithinPage(page, url, ignoreErrors = false) {
+   return null;
+ }
+ async function fetchPostWithinPage(page, url, data, extraHeaders = {}, ignoreErrors = false) {
+-  const [resultText, status] = await page.evaluate(async (innerUrl, innerData, innerExtraHeaders) => {
++  const [resultText, status] = await evaluateSurvivingNavigation(page, 1, async (innerUrl, innerData, innerExtraHeaders) => {
+     const response = await fetch(innerUrl, {
+       method: 'POST',
+       body: JSON.stringify(innerData),
 diff --git a/node_modules/israeli-bank-scrapers/lib/scrapers/interface.d.ts b/node_modules/israeli-bank-scrapers/lib/scrapers/interface.d.ts
-index 9eb8368..b357c8d 100644
+index 7981117..3c26ed2 100644
 --- a/node_modules/israeli-bank-scrapers/lib/scrapers/interface.d.ts
 +++ b/node_modules/israeli-bank-scrapers/lib/scrapers/interface.d.ts
 @@ -31,6 +31,8 @@ export type ScraperCredentials = {
