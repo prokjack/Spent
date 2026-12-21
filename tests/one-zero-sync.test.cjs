@@ -32,6 +32,8 @@ const baseCredentials = () => ({
   phoneNumber: "+972500000000",
 });
 const json = (body, status = 200, contentType = "application/json") => ({ body, status, contentType });
+const cloudflareBlock = (status = 403) => ({ ...json(`<html>${SECRET.body}</html>`, status, "text/html"), headers: { server: "cloudflare", "cf-ray": "fixture-ray" } });
+const APP_USER_AGENT = "ONEZEROIL/4.7.0(564) Lokalize/0 (Android 11 ; Pixel 3) MTLS";
 const session = "/v1/sessions/token";
 const graphql = "/mobile-graph/graphql";
 
@@ -92,6 +94,10 @@ function harness({ credentials = { ...baseCredentials(), idToken: SECRET.old }, 
         const request = { endpoint, host: new URL(url).host, payload,
           hasCertificate: typeof options.cert === "string" && typeof options.key === "string",
           verifiesServer: options.rejectUnauthorized !== false,
+          certificate: options.cert,
+          userAgent: options.headers?.["User-Agent"],
+          tls: { ciphers: options.ciphers, sigalgs: options.sigalgs, ecdhCurve: options.ecdhCurve, alpn: options.ALPNProtocols,
+            minVersion: options.minVersion, maxVersion: options.maxVersion },
           contentLength: Number(options.headers?.["Content-Length"] ?? options.headers?.["content-length"]),
           actualLength: Buffer.byteLength(body, "utf8") };
         requests.push(request);
@@ -105,7 +111,7 @@ function harness({ credentials = { ...baseCredentials(), idToken: SECRET.old }, 
           }
           const res = new EventEmitter();
           res.statusCode = fixture.status ?? 200;
-          res.headers = { "content-type": fixture.contentType ?? "application/json" };
+          res.headers = { "content-type": fixture.contentType ?? "application/json", ...fixture.headers };
           res.setEncoding = () => res;
           res.resume = () => res;
           res.destroy = () => res;
@@ -219,6 +225,12 @@ function harness({ credentials = { ...baseCredentials(), idToken: SECRET.old }, 
     assert.equal(context.fetch, forbiddenFetch, "Global fetch identity changed");
     for (const request of requests) {
       assert.equal(request.hasCertificate, true, "One Zero request missing client certificate");
+      assert.equal(request.userAgent, APP_USER_AGENT, "One Zero request missing app User-Agent");
+      assert.ok(request.tls.ciphers?.startsWith("@SECLEVEL=0:TLS_AES_128_GCM_SHA256:"), "One Zero request missing Android TLS profile");
+      assert.equal(request.tls.ecdhCurve, "X25519:P-256:P-384");
+      assert.equal(JSON.stringify(request.tls.alpn), JSON.stringify(["http/1.1"]));
+      assert.equal(request.tls.minVersion, "TLSv1.2");
+      assert.equal(request.tls.maxVersion, "TLSv1.3");
       assert.equal(request.verifiesServer, true, "Server verification disabled");
       assert.equal(request.contentLength, request.actualLength, "Incorrect UTF-8 Content-Length");
       assert.ok(["identity.tfd-bank.com", "mobile.tfd-bank.com"].includes(request.host));
@@ -527,5 +539,38 @@ test("Certificate transport uses UTF-8 byte length for non-ASCII login data", as
   const summary = await h.sync();
   assert.equal(providerResult(summary).ok, true);
   assert.equal(h.count("/v1/getIdToken"), 1);
+  h.assertSafe(summary);
+});
+
+test("Bundled client certificate is the current app certificate and pairs with its key", () => {
+  const crypto = require("node:crypto");
+  const { ONE_ZERO_CLIENT_CERT } = require(path.join(DEP, "lib/scrapers/one-zero-client-cert.js"));
+  const cert = new crypto.X509Certificate(ONE_ZERO_CLIENT_CERT.cert.trim());
+  assert.equal(cert.checkPrivateKey(crypto.createPrivateKey(ONE_ZERO_CLIENT_CERT.key)), true);
+  assert.ok(Date.parse(cert.validFrom) >= Date.parse("2026-10-05T00:00:00Z"), "Stale pre-rotation certificate");
+});
+
+for (const status of [403, 429]) test(`Fresh login: Cloudflare ${status} at device token reports a firewall block before any SMS`, async () => {
+  const h = harness({ credentials: baseCredentials(), respond: (endpoint) => endpoint === "/v1/devices/token" ? cloudflareBlock(status) : undefined });
+  const summary = await h.sync();
+  const result = providerResult(summary);
+  assert.equal(result.ok, false);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.count("/v1/otp/prepare"), 0);
+  expectOtp(h, 0);
+  assert.ok(result.errorMessage.includes("firewall blocked the request at /v1/devices/token"));
+  assert.ok(result.errorMessage.includes(`HTTP ${status}`));
+  h.assertSafe(summary);
+});
+
+test("Saved identity: Cloudflare block at session keeps identity and sends no SMS", async () => {
+  const h = harness({ respond: (endpoint) => endpoint === session ? cloudflareBlock() : undefined });
+  const summary = await h.sync();
+  const result = providerResult(summary);
+  assert.equal(result.ok, false);
+  assert.equal(h.requests.length, 1);
+  expectOtp(h, 0);
+  assert.equal(h.credentials().idToken === SECRET.old, true);
+  assert.ok(result.errorMessage.includes("firewall blocked the request at /v1/sessions/token"));
   h.assertSafe(summary);
 });

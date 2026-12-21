@@ -61,7 +61,9 @@ function requestFailure(
       ? "One Zero rejected the saved session identity. SMS verification is required."
       : credentialsRejected
         ? `One Zero accepted the SMS code, then rejected the saved email and password${bankCode}.`
-        : failure
+        : failure?.kind === "blocked"
+          ? `One Zero's firewall blocked the request at ${failure.endpoint} (HTTP ${failure.status ?? "unknown"}). The scraper no longer matches the One Zero app and needs an update.`
+          : failure
           ? `One Zero request failed at ${failure.endpoint} (HTTP ${failure.status ?? "unknown"}, ${failure.contentType ?? "unknown"}${bankCode}).`
           : "One Zero could not complete authentication or retrieve account data.",
   };
